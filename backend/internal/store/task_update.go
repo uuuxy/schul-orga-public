@@ -15,10 +15,11 @@ import (
 // Bestätigungen aus dem Formular. Wer ihn gestellt hat, die Antragsart und der Stand bleiben.
 // Die Anhänge sind danach genau anhaenge; die übrigen hängen ab, die Aufräumarbeit löscht sie
 // später (CleanupOrphanedAttachments). aenderung sagt, wer was geändert hat, und steht im
-// Verlauf, sofern sich etwas ändert (Text nicht leer); alles in einer Transaktion.
+// Verlauf, sofern sich etwas ändert (Text nicht leer). stellen: wer mit der Änderung dazukommt oder
+// wegfällt (stellenWechseln). Alles in einer Transaktion.
 // domain.ErrNotEditable, wenn er entschieden oder archiviert ist, domain.ErrAnhangFehlt, wenn einer
 // der Anhänge nicht zu haben ist.
-func (s *Store) UpdateTask(ctx context.Context, task domain.Task, anhaenge []int, aenderung domain.Ereignis) error {
+func (s *Store) UpdateTask(ctx context.Context, task domain.Task, anhaenge []int, stellen domain.Stellenwechsel, aenderung domain.Ereignis) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("UpdateTask failed: %w", err)
@@ -45,6 +46,9 @@ func (s *Store) UpdateTask(ctx context.Context, task domain.Task, anhaenge []int
 		if err := protokollieren(ctx, tx, aenderung, task.ID); err != nil {
 			return fmt.Errorf("UpdateTask failed: %w", err)
 		}
+	}
+	if err := stellenWechseln(ctx, tx, task.ID, stellen, aenderung.Wer); err != nil {
+		return fmt.Errorf("UpdateTask failed: %w", err)
 	}
 	return tx.Commit()
 }

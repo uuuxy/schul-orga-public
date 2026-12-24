@@ -15,6 +15,9 @@ var Entschieden = []TaskStatus{StatusApproved, StatusRejected}
 // hat oder nicht. Wer den Antrag nur zur Kenntnis bekommt (Notified), antwortet nicht.
 var ZustimmungNoetig = []TaskStatus{StatusPendingApproval, StatusApproved, StatusRejected}
 
+// OhneAntwort: die Stände einer Beteiligung, die noch nicht geantwortet hat oder nicht antworten muss.
+var OhneAntwort = []TaskStatus{StatusPendingApproval, StatusNotified}
+
 // MussZustimmen: Die Beteiligung wartet auf Zustimmung oder hat schon geantwortet.
 func (a TaskApproval) MussZustimmen() bool {
 	return slices.Contains(ZustimmungNoetig, a.Status)

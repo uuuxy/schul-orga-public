@@ -5,6 +5,7 @@
     import Icon from "#lib/components/ui/Icon.svelte";
     import { STATUS_LABELS, type Task } from "#lib/models/task.ts";
     import { TaskStatus, istOffen } from "#lib/types/domain.ts";
+    import { fehlertext } from "#lib/api/errors.ts";
     import { taskService } from "#lib/api/taskService.ts";
     import { toastState } from "#lib/state/toastState.svelte.ts";
     import EntscheidungsDialog from "#lib/components/antraege/EntscheidungsDialog.svelte";
@@ -29,13 +30,13 @@
     let entscheidung = $state<"Approved" | "Rejected" | null>(null);
     let laeuft = $state(false);
 
-    /** Führt eine Aktion aus; ein Fehler meldet sich einheitlich als Hinweis. */
-    async function ausfuehren(aktion: () => Promise<void>, fehlertext: string): Promise<void> {
+    /** Führt eine Aktion aus; geht sie schief, sagt ein Hinweis den Grund. */
+    async function ausfuehren(aktion: () => Promise<void>, sonst: string): Promise<void> {
         laeuft = true;
         try {
             await aktion();
-        } catch {
-            toastState.addToast(fehlertext, "error");
+        } catch (e) {
+            toastState.addToast(fehlertext(e, sonst), "error");
         } finally {
             laeuft = false;
         }

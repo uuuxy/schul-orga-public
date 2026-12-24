@@ -6,14 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/url"
 	"strings"
 
 	"schul-orga/backend/internal/api/auth"
 	"schul-orga/backend/internal/api/common"
 	"schul-orga/backend/internal/domain"
-
-	"github.com/go-chi/chi/v5"
 )
 
 // HandleGetDepartments: GET /admin/departments
@@ -55,8 +52,7 @@ func (h *Handler) HandleUpdateDepartment(w http.ResponseWriter, r *http.Request)
 
 // HandleDeleteDepartment: DELETE /admin/departments/{id}
 func (h *Handler) HandleDeleteDepartment(w http.ResponseWriter, r *http.Request) {
-	id, _ := url.PathUnescape(chi.URLParam(r, "id"))
-	switch err := h.store.DeleteDepartment(r.Context(), id); {
+	switch err := h.store.DeleteDepartment(r.Context(), common.Pfadteil(r, "id")); {
 	case errors.Is(err, sql.ErrNoRows):
 		common.RespondError(w, http.StatusNotFound, "Diese Abteilung gibt es nicht mehr.")
 	case err != nil:

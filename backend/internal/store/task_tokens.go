@@ -10,17 +10,17 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"time"
 
 	"schul-orga/backend/internal/domain"
 	"schul-orga/backend/internal/util"
 )
 
-// GetTaskByTrackingToken gibt eine Aufgabe anhand ihres Tracking-Tokens zurück
+// GetTaskByTrackingToken liefert den Antrag zum Link, sql.ErrNoRows, wenn es den Link nicht gibt oder
+// der Antrag älter als 90 Tage ist.
 func (s *Store) GetTaskByTrackingToken(ctx context.Context, token string) (*domain.Task, error) {
 	row := s.db.QueryRowContext(ctx, `
         SELECT `+taskSelectFields+`
-		FROM tasks WHERE tracking_token_hash = $1
+		FROM tasks WHERE tracking_token_hash = $1 AND created_at > NOW() - INTERVAL '90 days'
 	`, util.HashToken(token))
 
 	task, err := scanTask(row)
@@ -32,11 +32,5 @@ func (s *Store) GetTaskByTrackingToken(ctx context.Context, token string) (*doma
 	}
 
 	s.detailsLaden(ctx, task)
-
-	// SECURITY FIX: Ablauf erzwingen (z.B. 90 Tage nach Erstellung)
-	if time.Since(task.CreatedAt) > 90*24*time.Hour {
-		return nil, errors.New("dieser Tracking-Link ist abgelaufen")
-	}
-
 	return task, nil
 }

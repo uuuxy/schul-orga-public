@@ -82,3 +82,33 @@ test('Klassen aus zwei Zweigen: Beide Zweigleitungen werden gefragt, weitere Ste
     // Aufräumen: Andere Tests erwarten keine Adressen an diesen Zweigen.
     for (const [zweig, name] of Object.entries(zweige)) await apiPost(schulleitung, '/api/admin/departments', { id: zweig, name, manager_email: '', art: 'zweig' });
 });
+
+// Bis zum 24.12.2026 blieb die Leitung des alten Zweigs gefragt, und die des neuen erfuhr nichts.
+test('Ändert die Lehrkraft die Klasse, wird die Zweigleitung des neuen Zweigs gefragt statt der alten', async ({ browser }) => {
+    const schulleitung = await person(browser, 'admin');
+    const zweige = { realschule: 'Realschule', hauptschule: 'Hauptschule' };
+    for (const [id, name] of Object.entries(zweige)) await apiPost(schulleitung, '/api/admin/departments', { id, name, manager_email: `${id}@schule.test`, art: 'zweig' });
+    const lehrkraft = await person(browser, 'mueller');
+    const ziel = einmalig('Feldberg');
+    const { id } = await apiPost<{ id: number }>(lehrkraft, '/api/tasks', {
+        title: `Tagesexkursion: ${ziel}`, description: '', category: 'Tagesexkursion', class: '8R1',
+        due_date: `${inTagen(30)}T00:00:00Z`, schedule_matched: true, compliance_verified: true,
+        details: JSON.stringify({ destination: ziel, school_hours: '1-6', start_time: '08:00', end_time: '13:15' }),
+    });
+    const alterLink = await linkAusMail(id, 'realschule@schule.test');
+
+    await lehrkraft.goto(`/antrag/${id}/bearbeiten`);
+    await lehrkraft.getByLabel('Klasse / Kurs').fill('8H1');
+    await lehrkraft.getByRole('button', { name: 'Änderungen speichern' }).click();
+    const karte = lehrkraft.getByRole('listitem').filter({ hasText: ziel });
+    await expect(karte).toContainText('Zweigleitung Realschule – nicht mehr beteiligt');
+    await expect(karte).toContainText('Zweigleitung Hauptschule – angefragt, Antwort steht aus');
+
+    // Die neue bekommt eine Mail, ihre Anfrage; der Link der alten gilt nicht mehr.
+    await linkAusMail(id, 'hauptschule@schule.test');
+    expect(mailsAn(id, 'hauptschule@schule.test')).not.toContain('hat den Antrag geändert');
+    await (await stelleOeffnet(browser, alterLink)).getByText('Dieser Link ist ungültig oder abgelaufen.').waitFor();
+
+    // Aufräumen: Andere Tests erwarten keine Adressen an diesen Zweigen.
+    for (const [zweig, name] of Object.entries(zweige)) await apiPost(schulleitung, '/api/admin/departments', { id: zweig, name, manager_email: '', art: 'zweig' });
+});

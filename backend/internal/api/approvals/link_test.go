@@ -3,6 +3,7 @@ package approvals
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -81,6 +82,20 @@ func TestAntwortUeberLink_UngueltigOderOhneLink(t *testing.T) {
 	}
 	if len(*antworten) != 0 {
 		t.Errorf("gespeichert trotz ungültigem Link: %q", *antworten)
+	}
+}
+
+// Antwortet die Datenbank nicht, ist der Link nicht ungültig: Ein zweiter Versuch hilft.
+func TestLink_StoerungIstKeinUngueltigerLink(t *testing.T) {
+	h, m, _ := setupTestApprovalsHandler()
+	beteiligung(m)
+	m.GetTaskByIDFunc = func(context.Context, int) (*domain.Task, error) { return nil, errors.New("db weg") }
+	if w := post(h.AntwortZumLink, `{"token":"link-zweigleitung","zustimmung":true}`); w.Code != http.StatusInternalServerError {
+		t.Errorf("Antrag nicht geladen: %d %s, erwartet 500", w.Code, w.Body)
+	}
+	m.GetApprovalByTokenFunc = func(context.Context, string) (*domain.TaskApproval, error) { return nil, errors.New("db weg") }
+	if w := post(h.AntwortZumLink, `{"token":"link-zweigleitung","zustimmung":true}`); w.Code != http.StatusInternalServerError {
+		t.Errorf("Beteiligung nicht geladen: %d %s, erwartet 500", w.Code, w.Body)
 	}
 }
 

@@ -98,7 +98,13 @@
 </div>
 
 {#if bearbeitet}
-    <KlassenDialog {jahr} gruppe={bearbeitet === "neu" ? undefined : bearbeitet} onfertig={klassen.laden} onclose={() => (bearbeitet = null)} />
+    <KlassenDialog
+        {jahr}
+        gruppe={bearbeitet === "neu" ? undefined : bearbeitet}
+        gruppen={klassen.stand?.gruppen ?? []}
+        onfertig={klassen.laden}
+        onclose={() => (bearbeitet = null)}
+    />
 {:else if oberstufe}
     <KurseDialog {jahr} kursjahrgang={oberstufe} onfertig={klassen.laden} onclose={() => (oberstufe = null)} />
 {:else if fortschreiben && klassen.stand}

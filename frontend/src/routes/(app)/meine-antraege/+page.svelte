@@ -18,6 +18,7 @@
     import Ladezustand from "#lib/components/ui/Ladezustand.svelte";
     import Dialog from "#lib/components/ui/Dialog.svelte";
     import { anmerkungen } from "#lib/api/anmerkungen.ts";
+    import { fehlertext } from "#lib/api/errors.ts";
     import { taskService } from "#lib/api/taskService.ts";
     import { neuLadenBei } from "#lib/api/live.svelte.ts";
     import { toastState } from "#lib/state/toastState.svelte.ts";
@@ -68,16 +69,13 @@
         ziehtZurueck = true;
         try {
             await taskService.withdraw(zurueckziehen.id);
-            toastState.addToast(`„${zurueckziehen.title}" zurückgezogen`, "success", 3000);
-            zurueckziehen = null;
-            await laden();
-        } catch {
-            toastState.addToast("Der Antrag konnte nicht zurückgezogen werden – vielleicht wurde er gerade entschieden.", "error");
-            zurueckziehen = null;
-            await laden();
-        } finally {
-            ziehtZurueck = false;
+            toastState.addToast(`„${zurueckziehen.title}“ zurückgezogen`, "success", 3000);
+        } catch (e) {
+            toastState.addToast(fehlertext(e, "Der Antrag konnte nicht zurückgezogen werden."), "error");
         }
+        zurueckziehen = null;
+        ziehtZurueck = false;
+        await laden();
     }
 </script>
 

@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"sync"
 	"testing"
@@ -38,6 +39,16 @@ func TestCreateTaskWithAttachments(t *testing.T) {
 	}
 	if len(antrag.Approvals) != 0 || antrag.PendingApprovals != 0 {
 		t.Errorf("ohne Stellen angelegt, Beteiligungen: %+v", antrag.Approvals)
+	}
+
+	// Nach 90 Tagen gilt der Link nicht mehr: wie einer, den es nicht gibt.
+	for tage, erwartet := range map[int]error{89: nil, 91: sql.ErrNoRows} {
+		if _, err := s.db.Exec("UPDATE tasks SET created_at = NOW() - $1 * INTERVAL '1 day' WHERE id = $2", tage, id); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.GetTaskByTrackingToken(ctx, "track123"); !errors.Is(err, erwartet) {
+			t.Errorf("Link nach %d Tagen: %v, erwartet %v", tage, err, erwartet)
+		}
 	}
 }
 

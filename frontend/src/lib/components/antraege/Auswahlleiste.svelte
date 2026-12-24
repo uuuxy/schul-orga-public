@@ -6,6 +6,7 @@
     import type { IconName } from "#lib/components/ui/iconNamen.ts";
     import EntscheidungsDialog from "./EntscheidungsDialog.svelte";
     import { antragsliste as liste } from "#lib/state/antragsliste.svelte.ts";
+    import { fehlertext } from "#lib/api/errors.ts";
     import { taskService } from "#lib/api/taskService.ts";
     import { toastState } from "#lib/state/toastState.svelte.ts";
     import { TaskStatus } from "#lib/types/domain.ts";
@@ -20,7 +21,7 @@
     const alleDuerfen = (recht: Recht) => liste.ausgewaehlte.every((a) => a.darf?.includes(recht));
     const antraege = (n: number) => (n === 1 ? "1 Antrag" : `${n} Anträge`);
 
-    async function ausfuehren(aktion: (ids: number[]) => Promise<unknown>, erfolg: string, fehler: string): Promise<void> {
+    async function ausfuehren(aktion: (ids: number[]) => Promise<unknown>, erfolg: string, sonst: string): Promise<void> {
         const ids = liste.ausgewaehlte.map((a) => a.id);
         laeuft = true;
         try {
@@ -28,8 +29,8 @@
             entscheidung = null;
             liste.auswahl.clear();
             toastState.addToast(`${antraege(ids.length)} ${erfolg}`, "success");
-        } catch {
-            toastState.addToast(fehler, "error");
+        } catch (e) {
+            toastState.addToast(fehlertext(e, sonst), "error");
         } finally {
             laeuft = false;
         }

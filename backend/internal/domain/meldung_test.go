@@ -3,6 +3,7 @@ package domain
 import (
 	"slices"
 	"testing"
+	"time"
 )
 
 // antragMitVielenStellen: Hausmeister muss zustimmen und hat eine Vertretung, Technik bekommt ihn
@@ -54,6 +55,29 @@ func TestMeldungenZuJedeAdresseEinmal(t *testing.T) {
 	got := MeldungenZu(Ereignis{Art: EreignisWiederGeoeffnet, Wer: "leitung@schule.test"}, antrag)
 	if len(got) != 3 || got[0].Als != AlsLehrkraft || got[1].An != "vertretung@schule.test" || got[2].Stelle.Role != "Technik" {
 		t.Errorf("Meldungen: %+v", got)
+	}
+}
+
+// Eine Änderung holt eine Stelle dazu: Sie bekommt ihre Anfrage, nicht auch noch „Geändert“. Ereignisse
+// einer Transaktion haben dieselbe Zeit.
+func TestMeldungenZuNurWerVorherGefragtWar(t *testing.T) {
+	frueher, jetzt := time.Now().Add(-time.Hour), time.Now()
+	antrag := antragMitVielenStellen()
+	antrag.Verlauf = []Ereignis{
+		{Art: EreignisAngefragt, Stelle: "Hausmeister", Zeit: &frueher},
+		{Art: EreignisInformiert, Stelle: "Technik", Zeit: &frueher},
+		{Art: EreignisGeaendert, Zeit: &jetzt},
+		{Art: EreignisInformiert, Stelle: "Technik", Zeit: &jetzt}, // wieder beteiligt
+	}
+	if got := empfaengerVon(MeldungenZu(antrag.Verlauf[2], antrag)); !slices.Equal(got, []string{"Mueller@schule.test", "hausmeister@schule.test", "vertretung@schule.test"}) {
+		t.Errorf("Änderung an %v", got)
+	}
+	if got := empfaengerVon(MeldungenZu(antrag.Verlauf[3], antrag)); !slices.Equal(got, []string{"technik@schule.test"}) {
+		t.Errorf("Anfrage an %v", got)
+	}
+	spaeter := jetzt.Add(time.Minute)
+	if got := MeldungenZu(Ereignis{Art: EreignisKommentar, Zeit: &spaeter}, antrag); len(got) != 4 {
+		t.Errorf("Ein späterer Kommentar geht an alle: %+v", got)
 	}
 }
 

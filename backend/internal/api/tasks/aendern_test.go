@@ -75,7 +75,7 @@ func TestUpdateTask_LehrkraftAendertIhrenAntrag(t *testing.T) {
 	var gespeichert domain.Task
 	var anhaenge []int
 	var aenderung domain.Ereignis
-	m.UpdateTaskFunc = func(_ context.Context, task domain.Task, a []int, e domain.Ereignis) error {
+	m.UpdateTaskFunc = func(_ context.Context, task domain.Task, a []int, _ domain.Stellenwechsel, e domain.Ereignis) error {
 		gespeichert, anhaenge, aenderung = task, a, e
 		return nil
 	}
@@ -147,7 +147,7 @@ func TestUpdateTask_PrueftWieBeimEinreichen(t *testing.T) {
 				a.Category = f.art
 				return a, err
 			}
-			m.UpdateTaskFunc = func(context.Context, domain.Task, []int, domain.Ereignis) error {
+			m.UpdateTaskFunc = func(context.Context, domain.Task, []int, domain.Stellenwechsel, domain.Ereignis) error {
 				t.Error("gespeichert trotz Fehler")
 				return nil
 			}
@@ -175,11 +175,57 @@ func TestUpdateTask_Fehler(t *testing.T) {
 		t.Run(f.name, func(t *testing.T) {
 			h, m := setupTestHandler()
 			m.GetTaskByIDFunc = gespeicherterAntrag(domain.StatusOpen)
-			m.UpdateTaskFunc = func(context.Context, domain.Task, []int, domain.Ereignis) error { return f.speichern }
+			m.UpdateTaskFunc = func(context.Context, domain.Task, []int, domain.Stellenwechsel, domain.Ereignis) error {
+				return f.speichern
+			}
 			if w := alsPerson(h, lehrkraftLK, http.MethodPut, formular()); w.Code != f.want {
 				t.Errorf("Status %d, erwartet %d: %s", w.Code, f.want, w.Body.String())
 			}
 		})
+	}
+}
+
+// Ändert sich die Klasse, wechselt die Zweigleitung mit. Lässt sich eine nicht laden, wird nichts
+// gespeichert: Sonst fiele die alte weg, und gefragt würde jemand anderes.
+func TestUpdateTask_AndereKlasseAndereZweigleitung(t *testing.T) {
+	for _, stoerung := range []error{nil, errors.New("weg")} {
+		h, m := setupTestHandler()
+		laden := gespeicherterAntrag(domain.StatusPendingApproval)
+		m.GetTaskByIDFunc = func(ctx context.Context, id int) (*domain.Task, error) {
+			a, err := laden(ctx, id)
+			a.Class, a.Approvals = "7R1", []domain.TaskApproval{{Role: "Zweigleitung Realschule", Status: domain.StatusPendingApproval}}
+			return a, err
+		}
+		m.StellenFuerKategorieFunc = func(context.Context, string) ([]domain.Department, error) {
+			return []domain.Department{{ID: domain.StelleZweigleitung, Name: "Zweigleitung", ManagerEmail: "zl@schule.test"}}, nil
+		}
+		m.GetDepartmentByIDFunc = func(_ context.Context, id string) (*domain.Department, error) {
+			if id == "gymnasium" && stoerung != nil {
+				return nil, stoerung
+			}
+			name := map[string]string{"gymnasium": "Gymnasium", "realschule": "Realschule"}[id]
+			return &domain.Department{ID: id, Name: name, Art: domain.ArtZweig, ManagerEmail: id + "@schule.test"}, nil
+		}
+		var wechsel *domain.Stellenwechsel
+		m.UpdateTaskFunc = func(_ context.Context, _ domain.Task, _ []int, s domain.Stellenwechsel, _ domain.Ereignis) error {
+			wechsel = &s
+			return nil
+		}
+		eingabe := formular()
+		eingabe.Class = "7G1"
+		w := alsPerson(h, lehrkraftLK, http.MethodPut, eingabe)
+		if stoerung != nil {
+			if w.Code != http.StatusInternalServerError || wechsel != nil {
+				t.Errorf("Störung: Status %d, gespeichert %v", w.Code, wechsel != nil)
+			}
+			continue
+		}
+		if w.Code != http.StatusOK || wechsel == nil || !slices.Equal(wechsel.Weg, []string{"Zweigleitung Realschule"}) || len(wechsel.Dazu) != 1 {
+			t.Fatalf("Status %d, Wechsel %+v", w.Code, wechsel)
+		}
+		if b := wechsel.Dazu[0]; b.Role != "Zweigleitung Gymnasium" || b.Email != "gymnasium@schule.test" || b.TaskID == 0 || b.Status != domain.StatusPendingApproval {
+			t.Errorf("Neue Anfrage: %+v", b)
+		}
 	}
 }
 

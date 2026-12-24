@@ -1,7 +1,7 @@
 // Das Cockpit ohne Maus (docs/ERLEDIGT.md, Schritt 5). Früher teilte nur das Ziehen jede Lehrkraft
 // zu: Mit Tastatur und Finger ging es nicht, und am Handy verdeckte die Lehrkräfte-Leiste die Matrix.
 import { expect, test } from '@playwright/test';
-import { abfrageLaeuft, fachHinzufuegen, handy, kollegium, person } from './hilfen';
+import { abfrageLaeuft, fachHinzufuegen, handy, kollegium, person, snackbar } from './hilfen';
 
 const ZELLE = 'Kunst, 5f1';
 
@@ -88,4 +88,33 @@ test('Am Handy: erst die Matrix, die Lehrkräfte als Blatt, zuteilen mit dem Fin
     await expect(leitung.getByRole('menuitem', { name: 'Dossier von DAC' })).toBeVisible();
     await leitung.getByRole('menuitem', { name: 'Zuteilung von DAC entfernen' }).tap();
     await expect(chip).toHaveCount(0);
+});
+
+// Bis zum 24.12.2026 war im Vollbild nur die Matrix zu sehen: Lehrkräfte, Dossier und Meldungen fehlten.
+test('Im Vollbild gehen auch die Lehrkräfte, das Dossier und die Meldungen', async ({ browser }) => {
+    await kollegium(browser, 'otter');
+    const leitung = await person(browser, 'admin');
+    await abfrageLaeuft(leitung);
+    await leitung.goto('/dashboard/planung?ansicht=cockpit');
+    await leitung.getByLabel('Zweig', { exact: true }).selectOption('Förderstufe');
+    await leitung.getByRole('button', { name: 'Vollbild' }).click();
+    await expect(leitung.getByRole('button', { name: 'Vollbild beenden' })).toBeVisible();
+
+    await leitung.getByRole('listitem', { name: /^OTT,/ }).click();
+    const dossier = leitung.getByRole('complementary', { name: 'Dossier OTT' });
+    await dossier.getByRole('button', { name: 'Dossier schließen' }).click();
+    await expect(dossier).toBeHidden();
+
+    // Eine Zuteilung scheitert: Die Meldung steht da und lässt sich schließen.
+    await leitung.route('**/api/planung/zuteilungen', (route) => route.abort());
+    await leitung.getByRole('cell', { name: 'Musik, 5f1', exact: true }).click();
+    await leitung.getByRole('menuitem', { name: 'Andere Lehrkraft zuteilen …' }).click();
+    await leitung.getByRole('dialog', { name: 'Lehrkraft zuteilen' }).getByRole('listitem', { name: /^OTT,/ }).click();
+    await expect(snackbar(leitung)).toContainText('Keine Verbindung zum Server.');
+    await leitung.getByRole('button', { name: 'Meldung schließen' }).click();
+
+    // Wer das Cockpit verlässt, verlässt auch das Vollbild.
+    await leitung.getByRole('link', { name: 'Zurück zur Planung' }).click();
+    await expect(leitung.getByRole('link', { name: 'Cockpit öffnen' })).toBeVisible();
+    await expect.poll(() => leitung.evaluate(() => document.fullscreenElement === null)).toBe(true);
 });

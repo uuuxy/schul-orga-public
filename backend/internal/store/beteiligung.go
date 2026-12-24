@@ -74,7 +74,8 @@ func (s *Store) mitStand(ctx context.Context, aendern func(tx *sql.Tx) (taskID i
 }
 
 // beteiligen speichert eine Beteiligung, vom Link nur den Hash, und vermerkt die Anfrage im
-// Verlauf.
+// Verlauf. Jede Stelle ist an einem Antrag einmal beteiligt (Migration 071): Ist sie es schon, etwa
+// weil zwei sie zugleich anfragen, bleibt es dabei.
 func beteiligen(ctx context.Context, db sqlAusfuehrer, a domain.TaskApproval, wer string) error {
 	createdAt := a.CreatedAt
 	if createdAt.IsZero() {
@@ -84,14 +85,31 @@ func beteiligen(ctx context.Context, db sqlAusfuehrer, a domain.TaskApproval, we
 	if a.Token != "" {
 		tokenHash = util.HashToken(a.Token)
 	}
-	_, err := db.ExecContext(ctx, `
+	neu, err := db.ExecContext(ctx, `
 		INSERT INTO task_approvals (task_id, role, email, vertretung, status, token_hash, created_at, expires_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+		ON CONFLICT (task_id, role) DO NOTHING`,
 		a.TaskID, a.Role, a.Email, a.Vertretung, a.Status, tokenHash, createdAt, a.ExpiresAt)
 	if err != nil {
 		return err
 	}
+	if n, err := neu.RowsAffected(); err != nil || n == 0 {
+		return err
+	}
 	return protokollieren(ctx, db, anfrageEreignis(a, wer), a.TaskID)
+}
+
+// herausnehmen entfernt eine Stelle und vermerkt es im Verlauf; mit nurOhneAntwort bleibt, wer schon
+// geantwortet hat.
+func herausnehmen(ctx context.Context, tx *sql.Tx, taskID int, rolle, wer string, nurOhneAntwort bool) error {
+	entfernt, err := idsAus(tx.QueryContext(ctx, `
+		DELETE FROM task_approvals
+		WHERE task_id = $1 AND role = $2 AND (status = ANY($3) OR NOT $4) RETURNING id`,
+		taskID, rolle, pq.Array(domain.OhneAntwort), nurOhneAntwort))
+	if err != nil || len(entfernt) == 0 {
+		return err
+	}
+	return protokollieren(ctx, tx, domain.Ereignis{Art: domain.EreignisStelleEntfernt, Stelle: rolle, Wer: wer}, taskID)
 }
 
 // vorDerEntscheidung sperrt den Antrag bis zum Ende der Transaktion und meldet
@@ -132,44 +150,10 @@ func (s *Store) DeleteTaskApproval(ctx context.Context, taskID int, role, wer st
 		if err := vorDerEntscheidung(ctx, tx, taskID); err != nil {
 			return 0, err
 		}
-		entfernt, err := idsAus(tx.QueryContext(ctx,
-			"DELETE FROM task_approvals WHERE task_id = $1 AND role = $2 RETURNING id", taskID, role))
-		if err != nil || len(entfernt) == 0 {
-			return taskID, err
-		}
-		return taskID, protokollieren(ctx, tx, domain.Ereignis{Art: domain.EreignisStelleEntfernt, Stelle: role, Wer: wer}, taskID)
+		return taskID, herausnehmen(ctx, tx, taskID, role, wer, false)
 	})
 	if err != nil {
 		return fmt.Errorf("DeleteTaskApproval failed: %w", err)
-	}
-	return nil
-}
-
-// anfragenNachziehen richtet die offenen Anfragen einer Stelle nach den Einstellungen. Eine neue Person
-// wird neu angefragt, mit eigener Mail und eigenem Link, der alte Link gilt nicht mehr. Eine neue
-// Vertretung findet sie unter „Meine Freigaben“. Was schon beantwortet oder entschieden ist, bleibt.
-func anfragenNachziehen(ctx context.Context, tx *sql.Tx, d domain.Department, wer string) error {
-	const offene = `
-		WITH offen AS (SELECT id FROM tasks WHERE status = ANY($1) ORDER BY id FOR UPDATE)
-		UPDATE task_approvals a SET vertretung = $4`
-	for _, stand := range []domain.TaskStatus{domain.StatusPendingApproval, domain.StatusNotified} {
-		antraege, err := idsAus(tx.QueryContext(ctx, offene+`, email = $5, token_hash = NULL,
-			created_at = NOW(), expires_at = NOW() + (a.expires_at - a.created_at)
-			FROM offen WHERE a.task_id = offen.id AND a.role = $2 AND a.status = $3
-				AND LOWER(COALESCE(a.email, '')) <> LOWER($5)
-			RETURNING a.task_id`, pq.Array(domain.VorDerEntscheidung), d.Rolle(), stand, d.Vertretung, d.ManagerEmail))
-		if err != nil {
-			return fmt.Errorf("anfragenNachziehen: %w", err)
-		}
-		if _, err := tx.ExecContext(ctx, offene+`
-			FROM offen WHERE a.task_id = offen.id AND a.role = $2 AND a.status = $3 AND a.vertretung <> $4`,
-			pq.Array(domain.VorDerEntscheidung), d.Rolle(), stand, d.Vertretung); err != nil {
-			return fmt.Errorf("anfragenNachziehen: %w", err)
-		}
-		anfrage := anfrageEreignis(domain.TaskApproval{Role: d.Rolle(), Status: stand}, wer)
-		if err := protokollieren(ctx, tx, anfrage, antraege...); err != nil {
-			return err
-		}
 	}
 	return nil
 }

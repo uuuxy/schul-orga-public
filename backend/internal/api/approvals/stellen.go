@@ -11,8 +11,6 @@ import (
 	"schul-orga/backend/internal/api/common"
 	"schul-orga/backend/internal/api/tasks"
 	"schul-orga/backend/internal/domain"
-
-	"github.com/go-chi/chi/v5"
 )
 
 // Stelle: wen die Schulleitung beteiligen kann. Rolle ist der Name am Antrag, bei einem Zweig
@@ -72,7 +70,7 @@ func (h *Handler) Beteiligen(w http.ResponseWriter, r *http.Request) {
 
 // Entfernen: DELETE /tasks/{id}/approvals/{role}.
 func (h *Handler) Entfernen(w http.ResponseWriter, r *http.Request) {
-	err := h.store.DeleteTaskApproval(r.Context(), tasks.AntragAus(r).ID, chi.URLParam(r, "role"), auth.Adresse(r))
+	err := h.store.DeleteTaskApproval(r.Context(), tasks.AntragAus(r).ID, common.Pfadteil(r, "role"), auth.Adresse(r))
 	h.geaendert(w, err, "Die Stelle konnte nicht entfernt werden.")
 }
 
@@ -89,19 +87,21 @@ func (h *Handler) geaendert(w http.ResponseWriter, err error, sonst string) {
 	}
 }
 
-// stelleZumBeteiligen lädt die Stelle und schreibt selbst die Fehlerantwort: unbekannt (400),
-// schon beteiligt (409).
+// stelleZumBeteiligen lädt die Stelle und schreibt selbst die Fehlerantwort: unbekannt (400), schon
+// beteiligt (409), nicht geladen (500).
 func (h *Handler) stelleZumBeteiligen(w http.ResponseWriter, r *http.Request, antrag *domain.Task, id string) (*domain.Department, bool) {
 	stelle, err := h.store.GetDepartmentByID(r.Context(), id)
-	if err != nil || stelle == nil {
+	if err != nil {
+		common.Gescheitert(w, err, "Die Stelle konnte nicht beteiligt werden.")
+		return nil, false
+	}
+	if stelle == nil {
 		common.RespondError(w, http.StatusBadRequest, "Diese Stelle gibt es nicht mehr. Bitte laden Sie die Seite neu.")
 		return nil, false
 	}
-	for _, b := range antrag.Approvals {
-		if b.Role == stelle.Rolle() {
-			common.RespondError(w, http.StatusConflict, "„"+stelle.Rolle()+"“ ist schon beteiligt.")
-			return nil, false
-		}
+	if domain.HatStelle(antrag.Approvals, stelle.Rolle()) {
+		common.RespondError(w, http.StatusConflict, "„"+stelle.Rolle()+"“ ist schon beteiligt.")
+		return nil, false
 	}
 	return stelle, true
 }

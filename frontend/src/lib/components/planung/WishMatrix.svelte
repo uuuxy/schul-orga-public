@@ -37,18 +37,22 @@
     let vorschlagsansicht = $state<Vorschlagsansicht>("matrix");
 </script>
 
-<div class="flex h-full w-full relative">
+<!-- Im Vollbild deckt sie Navigation und Kopf zu; Dossier und Meldungen liegen darüber. -->
+<div class="flex bg-surface {vm.isFullscreen ? 'fixed inset-0 z-40' : 'relative h-full w-full'}">
 
-    <div bind:this={vm.matrixContainer} class="min-w-0 flex-1 flex flex-col transition-colors duration-150 {vm.isFullscreen ? 'fixed inset-0 z-50 bg-surface p-6' : 'w-full bg-surface pl-4 pr-0 pt-4 pb-0 h-full sm:pl-6'}" transition:fade="{{ duration: 200 }}">
+    <div class="flex h-full w-full min-w-0 flex-1 flex-col pt-4 pl-4 sm:pl-6" transition:fade={{ duration: 200 }}>
         {#if vm.isAdmin}
             <div class="mb-3 flex shrink-0 items-center gap-2 pr-6">
                 {#if zurueck}
                     <a href={zurueck} class="btn-icon -ml-2" aria-label="Zurück zur Planung"><Icon name="arrow_back" groesse={24} /></a>
                 {/if}
                 <h1 class="flex-1 select-none text-2xl text-on-surface">Cockpit</h1>
-                <button type="button" onclick={vm.toggleFullscreen} class="btn-icon" aria-label={vm.isFullscreen ? "Vollbild beenden" : "Vollbild"}>
-                    <Icon name={vm.isFullscreen ? "fullscreen_exit" : "fullscreen"} groesse={24} />
-                </button>
+                <!-- Das iPhone kennt kein Vollbild für Webseiten. -->
+                {#if document.fullscreenEnabled}
+                    <button type="button" onclick={vm.toggleFullscreen} class="btn-icon" aria-label={vm.isFullscreen ? "Vollbild beenden" : "Vollbild"}>
+                        <Icon name={vm.isFullscreen ? "fullscreen_exit" : "fullscreen"} groesse={24} />
+                    </button>
+                {/if}
                 <MatrixToolbarMenu bind:leisteOffen={vm.leisteOffen} bind:uebersichtOffen={vm.uebersichtOffen} />
             </div>
             <MatrixToolbar logic={vm.logic} />

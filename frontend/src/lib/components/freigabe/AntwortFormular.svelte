@@ -1,7 +1,7 @@
 <!-- AntwortFormular.svelte – Die Antwort einer Stelle: zustimmen (Kommentar freiwillig) oder
      Einwand (mit Begründung). Danach entscheidet die Schulleitung. -->
 <script lang="ts">
-    import { ApiError } from "#lib/api/errors.ts";
+    import { fehlertext } from "#lib/api/errors.ts";
     import { toastState } from "#lib/state/toastState.svelte.ts";
     import Button from "#lib/components/ui/Button.svelte";
     import FloatingLabelTextarea from "#lib/components/common/FloatingLabelTextarea.svelte";
@@ -35,7 +35,7 @@
         try {
             await antworten(wahl === "zustimmen", text.trim());
         } catch (e) {
-            toastState.addToast(e instanceof ApiError ? e.message : "Ihre Antwort konnte nicht gespeichert werden.", "error");
+            toastState.addToast(fehlertext(e, "Ihre Antwort konnte nicht gespeichert werden."), "error");
         } finally {
             sendet = false;
         }

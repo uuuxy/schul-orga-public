@@ -1,7 +1,8 @@
 // aendern.go – Einen Antrag ändern, über das Formular, mit dem er gestellt wurde: die Lehrkraft
 // ihren eigenen, die Schulleitung jeden, beide vor der Entscheidung (domain.RechtBearbeiten,
 // geprüft von Antragsrecht). Geprüft wird wie beim Einreichen. Was sich ändert, steht im
-// Verlauf; die Beteiligten erfahren es daraus (melder.go) und können ihre Antwort ändern.
+// Verlauf; die Beteiligten erfahren es daraus (melder.go) und können ihre Antwort ändern. Braucht der
+// Antrag danach andere Stellen, etwa eine andere Zweigleitung, wechseln sie mit (stellenwechsel).
 package tasks
 
 import (
@@ -40,13 +41,17 @@ func (h *Handler) UpdateTask(w http.ResponseWriter, r *http.Request) {
 		common.RespondError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	anhaenge := anhangIDs(eingabe.Attachments)
-	aenderung := domain.Ereignis{Wer: auth.Adresse(r), Text: geaenderteAngaben(*alt, neu, anhaenge)}
-	if err := h.store.UpdateTask(r.Context(), neu, anhaenge, aenderung); err != nil {
+	stellen, err := h.stellenwechsel(r.Context(), *alt, neu)
+	if err != nil {
 		antwortAufAenderungsFehler(w, alt.ID, err)
 		return
 	}
-	h.presseNachholen(r.Context(), *alt, neu, aenderung.Wer)
+	anhaenge := anhangIDs(eingabe.Attachments)
+	aenderung := domain.Ereignis{Wer: auth.Adresse(r), Text: geaenderteAngaben(*alt, neu, anhaenge)}
+	if err := h.store.UpdateTask(r.Context(), neu, anhaenge, stellen, aenderung); err != nil {
+		antwortAufAenderungsFehler(w, alt.ID, err)
+		return
+	}
 	// Die Mails folgen aus dem Verlauf (melder.go), die Live-Aktualisierung stößt ihn an.
 	h.Geaendert()
 	common.Erledigt(w)

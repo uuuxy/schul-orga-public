@@ -134,3 +134,23 @@ test('Das Cockpit lädt beim Wechsel des Schuljahres die Klassen dieses Jahres',
     await jahrgang.selectOption('8');
     await expect(spalte('8h1')).toBeVisible();
 });
+
+// Bis zum 24.12.2026 meinte die Zahl alle Klassen: Eine hinzuzufügen löschte die übrigen.
+test('Klassen hinzufügen lässt stehen, was es schon gibt', async ({ browser }) => {
+    const leitung = await person(browser, 'admin');
+    const jahr = schuljahr(7); // ein eigenes: Die Tests teilen sich die Datenbank
+    await apiPost(leitung, '/api/planung/klassen', { school_year: jahr, jahrgang: 5, zweig: 'G', anzahl: 2 }, 'PUT');
+    await leitung.goto(`/dashboard/planung?ansicht=klassen&jahr=${jahr}`);
+    const hinzufuegen = async (zweig: string, hinweis: string) => {
+        await leitung.getByRole('button', { name: 'Klassen hinzufügen' }).click();
+        const dialog = leitung.getByRole('dialog', { name: `Klassen für ${jahr} hinzufügen` });
+        await dialog.getByRole('group', { name: 'Zweig' }).getByText(zweig).click();
+        await expect(dialog.getByLabel('Neue Klassen')).toHaveAccessibleDescription(hinweis);
+        await dialog.getByRole('button', { name: 'Hinzufügen' }).click();
+        await expect(dialog).toHaveCount(0);
+    };
+    await hinzufuegen('Gymnasial', 'Es gibt schon 5g1, 5g2. Sie bleiben.');
+    await expect(leitung.getByRole('button', { name: 'Jahrgang 5, Gymnasialzweig: 3 Klassen ändern' })).toContainText('5g1, 5g2, 5g3');
+    await hinzufuegen('Haupt', 'Bisher gibt es hier keine Klassen.');
+    await expect(leitung.getByRole('button', { name: 'Jahrgang 5, Hauptschulzweig: 1 Klasse ändern' })).toContainText('5h1');
+});

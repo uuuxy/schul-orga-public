@@ -4,20 +4,20 @@
 package config
 
 import (
+	"net"
 	"net/url"
 
 	"schul-orga/backend/internal/util"
 )
 
-// GetDSN liefert den Datenbank-Connection-String; die Datenbank rechnet in der Zeitzone der Schule.
-// Hinweis: Nutzername und Passwort werden URL-kodiert, um Sonderzeichen zu erlauben (z. B. § oder @)
+// GetDSN liefert die Adresse der Datenbank; sie rechnet in der Zeitzone der Schule.
 func (c *Config) GetDSN() string {
-	return "postgres://" +
-		url.QueryEscape(c.DB.User) + ":" +
-		url.QueryEscape(c.DB.Password) + "@" +
-		c.DB.Host + ":" +
-		c.DB.Port + "/" +
-		c.DB.Name + "?sslmode=" +
-		c.DB.SSLMode +
-		"&timezone=" + url.QueryEscape(util.Zeitzone)
+	adresse := url.URL{
+		Scheme:   "postgres",
+		User:     url.UserPassword(c.DB.User, c.DB.Password),
+		Host:     net.JoinHostPort(c.DB.Host, c.DB.Port),
+		Path:     "/" + c.DB.Name,
+		RawQuery: url.Values{"sslmode": {c.DB.SSLMode}, "timezone": {util.Zeitzone}}.Encode(),
+	}
+	return adresse.String()
 }

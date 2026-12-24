@@ -52,6 +52,12 @@ test('Person und Vertretung einer Stelle: pflegen, beteiligen, antworten, entfer
     await admin.getByRole('dialog', { name: '„Hausmeister“ entfernen?' }).getByRole('button', { name: 'Entfernen' }).click();
     await expect(snackbar(admin)).toContainText('Hausmeister ist nicht mehr beteiligt.');
     await expect(dialog.getByRole('button', { name: 'Hausmeister anfragen' })).toBeVisible();
+
+    // Auch eine Stelle mit Schrägstrich im Namen: Bis zum 24.12.2026 blieb sie trotz der Meldung stehen.
+    await stelleBeteiligen(admin, id, 'Presse', `presse-${kennung}@schule.test`);
+    await dialog.getByRole('button', { name: 'Presse / Öffentlichkeit entfernen' }).click();
+    await admin.getByRole('dialog', { name: '„Presse / Öffentlichkeit“ entfernen?' }).getByRole('button', { name: 'Entfernen' }).click();
+    await expect(dialog.getByRole('button', { name: 'Presse / Öffentlichkeit informieren' })).toBeVisible();
 });
 
 // Ein Tippfehler in der Adresse ließ den Antrag sonst still warten: Die Anfrage kam nie an, und niemand

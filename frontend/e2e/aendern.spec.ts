@@ -95,3 +95,16 @@ test('Die Schulleitung bearbeitet im Formular, entfernt einen Anhang und kommt z
     await expect(detail.getByRole('button', { name: 'Wieder öffnen' })).toBeVisible();
     await expect(detail.getByRole('link', { name: 'Bearbeiten' })).toHaveCount(0);
 });
+
+test('Kommt die Entscheidung dem Zurückziehen zuvor, nennt die Meldung den Grund', async ({ browser }) => {
+    const raum = einmalig('Raum');
+    const lehrkraft = await person(browser, 'mueller');
+    const id = await raumaenderung(lehrkraft, raum);
+    await lehrkraft.goto('/meine-antraege');
+    const karte = lehrkraft.getByRole('listitem').filter({ hasText: raum });
+    await karte.getByRole('button', { name: 'Zurückziehen' }).click();
+    await entscheiden(await person(browser, 'admin'), id);
+    await lehrkraft.getByRole('dialog').getByRole('button', { name: 'Zurückziehen' }).click();
+    await expect(snackbar(lehrkraft)).toContainText('Über den Antrag ist schon entschieden.');
+    await expect(karte).toContainText('Genehmigt');
+});

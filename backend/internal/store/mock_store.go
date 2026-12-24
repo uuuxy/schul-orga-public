@@ -16,7 +16,7 @@ type MockStore struct {
 	GetTaskCountsFunc             func(ctx context.Context) (map[string]int, error)
 	GetTasksPaginatedFunc         func(ctx context.Context, filter domain.TaskFilter, page, limit int) (*domain.PaginatedTasks, error)
 	GetTaskByIDFunc               func(context.Context, int) (*domain.Task, error)
-	UpdateTaskFunc                func(ctx context.Context, task domain.Task, anhaenge []int, aenderung domain.Ereignis) error
+	UpdateTaskFunc                func(ctx context.Context, task domain.Task, anhaenge []int, stellen domain.Stellenwechsel, aenderung domain.Ereignis) error
 	UpdateTaskStatusFunc          func(ctx context.Context, id int, status domain.TaskStatus, reason, wer string) error
 	UpdateTasksStatusFunc         func(ctx context.Context, ids []int, status domain.TaskStatus, reason, wer string) ([]int, error)
 	FindSimilarTasksFunc          func(ctx context.Context, task domain.Task) ([]domain.Task, error)
@@ -84,9 +84,9 @@ func (m *MockStore) GetTaskByID(ctx context.Context, id int) (*domain.Task, erro
 	return &domain.Task{}, nil
 }
 
-func (m *MockStore) UpdateTask(ctx context.Context, task domain.Task, anhaenge []int, aenderung domain.Ereignis) error {
+func (m *MockStore) UpdateTask(ctx context.Context, task domain.Task, anhaenge []int, stellen domain.Stellenwechsel, aenderung domain.Ereignis) error {
 	if m.UpdateTaskFunc != nil {
-		return m.UpdateTaskFunc(ctx, task, anhaenge, aenderung)
+		return m.UpdateTaskFunc(ctx, task, anhaenge, stellen, aenderung)
 	}
 	return nil
 }

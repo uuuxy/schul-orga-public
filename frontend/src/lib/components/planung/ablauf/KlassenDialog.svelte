@@ -1,6 +1,6 @@
 <!-- KlassenDialog.svelte – wie viele Klassen ein Jahrgang in einem Zweig hat und, auf Wunsch, wie
-     viele Stunden jedes Fach. Die Namen (5g1, 5g2 …) vergibt der Server. Sind wegfallende Klassen
-     schon verplant, fragt der Dialog nach. -->
+     viele Stunden jedes Fach; oder, ohne gruppe, neue Klassen zu denen, die es schon gibt. Die Namen
+     (5g1, 5g2 …) vergibt der Server. Sind wegfallende Klassen schon verplant, fragt der Dialog nach. -->
 <script lang="ts">
     import { planung } from "#lib/api/planung.ts";
     import FloatingLabelInput from "#lib/components/common/FloatingLabelInput.svelte";
@@ -19,11 +19,13 @@
         jahr: string;
         /** Fehlt sie, kommen Klassen dazu: Dann wählt man auch Zweig und Jahrgang. */
         gruppe?: Klassengruppe;
+        /** Alle Klassen, die es in diesem Schuljahr schon gibt. */
+        gruppen: Klassengruppe[];
         onfertig: () => void;
         onclose: () => void;
     }
 
-    let { jahr, gruppe, onfertig, onclose }: Props = $props();
+    let { jahr, gruppe, gruppen, onfertig, onclose }: Props = $props();
 
     // svelte-ignore state_referenced_locally (Anfangswerte; der Dialog wird jedes Mal neu geöffnet)
     let zweig = $state(gruppe?.zweig ?? "G");
@@ -50,9 +52,13 @@
         if (!stufen.some((s) => s.value === jahrgang)) jahrgang = stufen[0].value;
     }
 
+    /** Neue Klassen kommen zu diesen dazu: Der Server bekommt die Zahl aller. */
+    const schonDa = $derived(gruppe ? [] : (gruppen.find((g) => g.zweig === zweig && String(g.jahrgang) === jahrgang)?.klassen ?? []));
+    const hinweis = $derived(schonDa.length ? `Es gibt schon ${schonDa.join(", ")}. Sie bleiben.` : "Bisher gibt es hier keine Klassen.");
+
     async function absenden() {
         laeuft = true;
-        const klassen = { jahrgang: Number(jahrgang), zweig, anzahl: Number(zahl), ...(stundenGeaendert() && { stunden }) };
+        const klassen = { jahrgang: Number(jahrgang), zweig, anzahl: schonDa.length + Number(zahl), ...(stundenGeaendert() && { stunden }) };
         const gespeichert = await speichern("Klassen", (trotzdem) => planung.setzeKlassen(jahr, klassen, trotzdem));
         laeuft = false;
         if (!gespeichert) return;
@@ -75,7 +81,18 @@
                 <SegmentedToggle options={stufen} bind:value={jahrgang} />
             </div>
         {/if}
-        <FloatingLabelInput id="klassen-zahl" label="Anzahl Klassen" type="number" inputmode="numeric" min={0} max={20} step={1} bind:value={zahl} required />
+        <FloatingLabelInput
+            id="klassen-zahl"
+            label={gruppe ? "Anzahl Klassen" : "Neue Klassen"}
+            hint={gruppe ? undefined : hinweis}
+            type="number"
+            inputmode="numeric"
+            min={gruppe ? 0 : 1}
+            max={20 - schonDa.length}
+            step={1}
+            bind:value={zahl}
+            required
+        />
     </form>
     {#if stundenAendern}
         <p class="text-sm text-on-surface-variant">Stunden in der Woche, für jede dieser Klassen. Sie gelten ab {jahr} und für die Schuljahre danach.</p>
@@ -94,6 +111,6 @@
             <span class="max-sm:basis-full sm:mr-auto"><Button variant="text" onclick={() => (stundenAendern = true)} disabled={laeuft}>Stunden ändern</Button></span>
         {/if}
         <Button variant="text" onclick={schliessen} disabled={laeuft}>Abbrechen</Button>
-        <Button variant="text" type="submit" form="klassen-form" disabled={laeuft}>Speichern</Button>
+        <Button variant="text" type="submit" form="klassen-form" disabled={laeuft}>{gruppe ? "Speichern" : "Hinzufügen"}</Button>
     {/snippet}
 </Dialog>

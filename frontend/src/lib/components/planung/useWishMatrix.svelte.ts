@@ -32,18 +32,14 @@ export function createWishMatrixLogic(opts: WishMatrixOptions) {
     let uebersichtOffen = $state(false);
     let selectedTeacherForSidebar = $state("");
     let isSidebarOpen = $state(false);
-    let matrixContainer = $state<HTMLElement | undefined>(undefined);
 
     const isAdmin = $derived(opts.ansicht() === "cockpit");
 
     // Event handlers
+    // Das ganze Fenster, nicht nur die Matrix: Sonst fehlten Dossier, Kurzinfo und Meldungen.
     function toggleFullscreen() {
-        if (!matrixContainer) return;
-        if (!document.fullscreenElement) {
-            matrixContainer.requestFullscreen().catch((err: unknown) => console.error("Fehler beim Fullscreen:", err));
-        } else {
-            document.exitFullscreen();
-        }
+        const wechsel = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+        wechsel.catch((err: unknown) => console.error("Vollbild:", err));
     }
 
     function handleBadgeClick(kuerzel: string) {
@@ -90,6 +86,7 @@ export function createWishMatrixLogic(opts: WishMatrixOptions) {
         return () => {
             liveBeenden();
             document.removeEventListener("fullscreenchange", handleFullscreenChange);
+            if (document.fullscreenElement) void document.exitFullscreen();
         };
     });
 
@@ -115,8 +112,6 @@ export function createWishMatrixLogic(opts: WishMatrixOptions) {
         get selectedTeacherForSidebar() { return selectedTeacherForSidebar; },
         get isSidebarOpen() { return isSidebarOpen; },
         set isSidebarOpen(v) { isSidebarOpen = v; },
-        get matrixContainer() { return matrixContainer; },
-        set matrixContainer(v) { matrixContainer = v; },
         get isAdmin() { return isAdmin; },
 
         // Actions

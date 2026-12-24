@@ -60,9 +60,11 @@ ist `fehlertext(e, „sonst …“)` der Satz für den Menschen. Wer zum Kollegi
 `store/lehrkraefte.go`; Beispieldaten der Planung für Vitest liegen in `src/test/planung.ts`.
 
 Im Backend liest `common.Lies` den Körper einer Anfrage und `common.Gescheitert` antwortet, wenn
-etwas schiefging; beide schreiben die Fehlerantwort selbst. Mehrere Änderungen zusammen laufen in
-`s.inTransaktion`, darin nie `s.db` benutzen. Wen ein Ereignis am Antrag erreicht, entscheidet
-`domain/meldung.go`, jede Mail ist eine `mail.Nachricht`.
+etwas schiefging; beide schreiben die Fehlerantwort selbst. Einen Namen aus der Adresse, in dem ein
+Schrägstrich stehen kann, liest `common.Pfadteil`. Mehrere Änderungen zusammen laufen in
+`s.inTransaktion`, darin nie `s.db` benutzen. Welche Stellen ein Antrag braucht, sagt
+`tasks/beteiligung.go`, beim Einreichen wie beim Ändern. Wen ein Ereignis an ihm erreicht,
+entscheidet `domain/meldung.go`, jede Mail ist eine `mail.Nachricht`.
 
 Jedes Bedienelement hat am Handy 48 × 48 Pixel Tippfläche: `.btn-*`, `.m3-chip` oder
 `.tippflaeche` legen sie über den Rand hinaus (`styles/components.css`), Nachbarn halten

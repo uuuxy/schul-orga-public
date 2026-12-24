@@ -30,7 +30,7 @@ type TaskReader interface {
 // TaskWriter modifiziert Aufgabendaten
 type TaskWriter interface {
 	CreateTaskWithAttachments(ctx context.Context, task domain.Task, attachmentIDs []int, beteiligte []domain.TaskApproval) (int, error)
-	UpdateTask(ctx context.Context, task domain.Task, anhaenge []int, aenderung domain.Ereignis) error
+	UpdateTask(ctx context.Context, task domain.Task, anhaenge []int, stellen domain.Stellenwechsel, aenderung domain.Ereignis) error
 	UpdateTaskStatus(ctx context.Context, id int, status domain.TaskStatus, reason, wer string) error
 	UpdateTasksStatus(ctx context.Context, ids []int, status domain.TaskStatus, reason, wer string) ([]int, error)
 	UpdateTaskNotes(ctx context.Context, id int, notes string) error

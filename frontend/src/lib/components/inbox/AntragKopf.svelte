@@ -3,6 +3,7 @@
 <script lang="ts">
     import Icon from "#lib/components/ui/Icon.svelte";
     import { page } from "$app/state";
+    import { fehlertext } from "#lib/api/errors.ts";
     import { taskService } from "#lib/api/taskService.ts";
     import { toastState } from "#lib/state/toastState.svelte.ts";
     import type { Task } from "#lib/models/task.ts";
@@ -36,8 +37,8 @@
         try {
             await taskService.archive(task.id);
             toastState.addToast(`„${task.title}“ liegt im Archiv`, "success");
-        } catch {
-            toastState.addToast("Archivieren hat nicht geklappt.", "error");
+        } catch (e) {
+            toastState.addToast(fehlertext(e, "Archivieren hat nicht geklappt."), "error");
         }
         onchanged();
     }

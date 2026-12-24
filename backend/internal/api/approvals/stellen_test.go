@@ -116,4 +116,37 @@ func TestStelleBeteiligen_Fehler(t *testing.T) {
 	if w := beteiligen(h, `{"stelle":"role_hausmeister"}`); w.Code != http.StatusConflict {
 		t.Errorf("nach der Entscheidung: %d, erwartet 409", w.Code)
 	}
+	abteilungenUndAntrag(m, domain.StatusOpen)
+	m.GetDepartmentByIDFunc = func(context.Context, string) (*domain.Department, error) { return nil, errors.New("db weg") }
+	if w := beteiligen(h, `{"stelle":"role_hausmeister"}`); w.Code != http.StatusInternalServerError {
+		t.Errorf("Stelle nicht geladen: %d %s, erwartet 500", w.Code, w.Body)
+	}
+}
+
+// Eine Stelle wieder herausnehmen: Ihr Name steht in der Adresse, bei „Presse / Öffentlichkeit“ mit
+// einem Schrägstrich darin.
+func TestStelleEntfernen(t *testing.T) {
+	h, m, _ := setupTestApprovalsHandler()
+	abteilungenUndAntrag(m, domain.StatusPendingApproval)
+	r := chi.NewRouter()
+	r.With(h.antraege.Antragsrecht(domain.RechtBeteiligen)).Delete("/tasks/{id}/approvals/{role}", h.Entfernen)
+	for pfad, rolle := range map[string]string{
+		"Sekretariat":                        "Sekretariat",
+		"Zweigleitung%20Gymnasium":           "Zweigleitung Gymnasium",
+		"Presse%20%2F%20%C3%96ffentlichkeit": "Presse / Öffentlichkeit",
+		"100%25":                             "100%",
+	} {
+		entfernt := ""
+		m.DeleteTaskApprovalFunc = func(_ context.Context, id int, role, wer string) error {
+			entfernt = fmt.Sprintf("%d|%s|%s", id, role, wer)
+			return nil
+		}
+		req := httptest.NewRequest(http.MethodDelete, "/tasks/7/approvals/"+pfad, nil)
+		ctx := context.WithValue(req.Context(), auth.CtxUserEmail, "sl@schule.test")
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req.WithContext(context.WithValue(ctx, auth.CtxUserRole, domain.RoleAdmin)))
+		if want := "7|" + rolle + "|sl@schule.test"; w.Code != http.StatusOK || entfernt != want {
+			t.Errorf("%s: %d, entfernt %q, erwartet %q", pfad, w.Code, entfernt, want)
+		}
+	}
 }

@@ -79,6 +79,6 @@ func (h *Handler) zumLink(w http.ResponseWriter, r *http.Request, token string) 
 			return b, antrag, true
 		}
 	}
-	common.RespondError(w, http.StatusNotFound, "Dieser Link ist ungültig oder abgelaufen.")
+	common.LinkGescheitert(w, err)
 	return nil, nil, false
 }

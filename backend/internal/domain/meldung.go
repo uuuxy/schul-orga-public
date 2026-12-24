@@ -10,7 +10,10 @@
 // Schulleitung sieht alles im Eingang und bekommt keine Mail.
 package domain
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // Empfang: als wer jemand von einem Ereignis erfährt.
 type Empfang uint8
@@ -64,7 +67,7 @@ var mailFuer = map[EreignisArt]wen{
 }
 
 // MeldungenZu nennt, wer zum Ereignis e am Antrag t eine Mail bekommt, jede Adresse einmal. Die
-// Beteiligungen müssen geladen sein (t.Approvals).
+// Beteiligungen und der Verlauf müssen geladen sein (t.Approvals, t.Verlauf).
 func MeldungenZu(e Ereignis, t *Task) []Meldung {
 	regel, ok := mailFuer[e.Art]
 	if !ok {
@@ -75,12 +78,23 @@ func MeldungenZu(e Ereignis, t *Task) []Meldung {
 		l.dazu(Meldung{An: t.RequestorEmail, Als: AlsLehrkraft})
 	}
 	for _, b := range t.Approvals {
-		if regel.stellen == alleStellen || (regel.stellen == dieStelle && b.Role == e.Stelle) {
+		if (regel.stellen == alleStellen && vorherGefragt(b.Role, e, t.Verlauf)) || (regel.stellen == dieStelle && b.Role == e.Stelle) {
 			l.dazu(Meldung{An: b.Email, Als: AlsStelle, Stelle: b})
 			l.dazu(Meldung{An: b.Vertretung, Als: AlsStelle, Stelle: b})
 		}
 	}
 	return l.meldungen
+}
+
+// vorherGefragt: Die Stelle war schon beteiligt, als e geschah. Wer erst mit der Änderung oder danach
+// gefragt wurde, sieht mit seiner Anfrage den Antrag, wie er jetzt ist, und braucht keine zweite Mail.
+func vorherGefragt(rolle string, e Ereignis, verlauf []Ereignis) bool {
+	for _, v := range slices.Backward(verlauf) {
+		if v.Stelle == rolle && (v.Art == EreignisAngefragt || v.Art == EreignisInformiert) {
+			return v.Zeit == nil || e.Zeit == nil || v.Zeit.Before(*e.Zeit)
+		}
+	}
+	return true
 }
 
 // meldeliste sammelt Meldungen ohne leere und doppelte Adressen.

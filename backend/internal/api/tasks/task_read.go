@@ -85,7 +85,7 @@ func (h *Handler) AntragLesen(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) AntragZumStatusLink(w http.ResponseWriter, r *http.Request) {
 	antrag, err := h.store.GetTaskByTrackingToken(r.Context(), chi.URLParam(r, "token"))
 	if err != nil {
-		common.RespondError(w, http.StatusNotFound, "Dieser Link ist ungültig oder abgelaufen.")
+		common.LinkGescheitert(w, err)
 		return
 	}
 	util.SetNoCacheHeaders(w)

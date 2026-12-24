@@ -36,7 +36,7 @@ func TestUpdateTask_AendertAlleAngaben(t *testing.T) {
 	err = s.UpdateTask(ctx, domain.Task{ID: id, Title: "Raumänderung: C303", Description: "neu", Class: "7b",
 		DueDate: &spaeter, Details: `{"room_old":"A101","room_new":"C303"}`, ScheduleMatched: true,
 		TeacherCode: "XX", Category: "Sonstiges", RequestorEmail: "fremd@schule.test", Status: domain.StatusApproved},
-		[]int{behalten, neu}, domain.Ereignis{Wer: "lehrkraft@schule.test", Text: "Titel, Termin, Angaben, 1 neuer Anhang, 1 Anhang entfernt"})
+		[]int{behalten, neu}, domain.Stellenwechsel{}, domain.Ereignis{Wer: "lehrkraft@schule.test", Text: "Titel, Termin, Angaben, 1 neuer Anhang, 1 Anhang entfernt"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +69,7 @@ func TestUpdateTask_AendertAlleAngaben(t *testing.T) {
 	}
 
 	// Speichern ohne Änderung schreibt nichts in den Verlauf.
-	if err := s.UpdateTask(ctx, *task, []int{behalten, neu}, domain.Ereignis{Wer: "sl@schule.test"}); err != nil {
+	if err := s.UpdateTask(ctx, *task, []int{behalten, neu}, domain.Stellenwechsel{}, domain.Ereignis{Wer: "sl@schule.test"}); err != nil {
 		t.Fatal(err)
 	}
 	if task, _ := s.GetTaskByID(ctx, id); len(task.Verlauf) != 2 {
@@ -96,7 +96,7 @@ func TestUpdateTask_AnhaengeAnderer(t *testing.T) {
 	anderer := antragMitStatus(t, s, domain.StatusOpen, time.Now())
 	speichern := func(id int, anhaenge ...int) error {
 		task, _ := s.GetTaskByID(ctx, id)
-		return s.UpdateTask(ctx, *task, anhaenge, domain.Ereignis{Wer: "lehrkraft@schule.test"})
+		return s.UpdateTask(ctx, *task, anhaenge, domain.Stellenwechsel{}, domain.Ereignis{Wer: "lehrkraft@schule.test"})
 	}
 	mein, vergeben := hochladen(t, s, "mein.pdf", "lehrkraft@schule.test"), hochladen(t, s, "vergeben.pdf", "lehrkraft@schule.test")
 	if err := errors.Join(speichern(id, mein), speichern(anderer, vergeben)); err != nil {
@@ -128,7 +128,7 @@ func TestUpdateTask_NurVorDerEntscheidung(t *testing.T) {
 	s := NewTestStore(t)
 	ctx := context.Background()
 	aendern := func(id int) error {
-		return s.UpdateTask(ctx, domain.Task{ID: id, Title: "neu", Class: "7a"}, nil, domain.Ereignis{Text: "Titel"})
+		return s.UpdateTask(ctx, domain.Task{ID: id, Title: "neu", Class: "7a"}, nil, domain.Stellenwechsel{}, domain.Ereignis{Text: "Titel"})
 	}
 	for _, status := range []domain.TaskStatus{domain.StatusApproved, domain.StatusRejected, domain.StatusWithdrawn} {
 		if err := aendern(antragMitStatus(t, s, status, time.Now())); !errors.Is(err, domain.ErrNotEditable) {

@@ -10,7 +10,7 @@ schreibt, steht in [DEVELOPMENT.md](DEVELOPMENT.md), Sichern und Wiederherstelle
 | Tabelle | Inhalt |
 | ------- | ------ |
 | `tasks` | Ein Antrag. `status` ist `Open`, `PendingApproval`, `Approved` oder `Rejected`, `details` die Angaben des Formulars als JSON, `due_date` der Termin. `archived_at` legt ihn ins Archiv. `einreichung` verhindert, dass dasselbe Formular zweimal ankommt. |
-| `task_approvals` | Eine beteiligte Stelle mit ihrer Antwort. Zu jeder Person gehört ein eigener Link, gespeichert als Hash (`token_hash`), gültig bis `expires_at`. |
+| `task_approvals` | Eine beteiligte Stelle mit ihrer Antwort, jede an einem Antrag höchstens einmal. Zu jeder Person gehört ein eigener Link, gespeichert als Hash (`token_hash`), gültig bis `expires_at`. |
 | `task_ereignisse` | Der Verlauf: eingereicht, geändert, geantwortet, kommentiert, entschieden. |
 | `attachments` | Anhänge. Die Datei liegt im Ordner `UPLOAD_DIR` unter einem zufälligen Namen; ohne `task_id` gehört sie noch zu keinem Antrag und verschwindet nach einem Tag. |
 | `categories` | Die Antragsarten. Der Name verbindet sie mit ihrem Formular; `schultermin` sagt, ob ein genehmigter Antrag in den Kalender kommt. |

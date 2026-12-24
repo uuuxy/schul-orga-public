@@ -54,7 +54,7 @@ func TestBeteiligteAmAnfang_NachDenRegeln(t *testing.T) {
 }
 
 // „Presse informieren“ am Formular der Veranstaltung: Die Stelle bekommt den Antrag, einmal, auch wenn
-// ihn erst eine Änderung ankreuzt.
+// es erst eine Änderung ankreuzt. Nimmt eine das Kreuz weg, fällt sie weg.
 func TestPresseInformieren(t *testing.T) {
 	const ja, nein = `{"press_needed":true}`, `{"press_needed":false}`
 	h, m := setupTestHandler()
@@ -82,29 +82,22 @@ func TestPresseInformieren(t *testing.T) {
 		}
 	}
 
-	nachgeholt := 0
-	m.CreateTaskApprovalFunc = func(_ context.Context, b domain.TaskApproval, wer string) error {
-		if b.TaskID != 7 || b.Email != "presse@schule.test" || wer != "lk@schule.test" {
-			t.Errorf("nachgeholt: %+v von %s", b, wer)
-		}
-		nachgeholt++
-		return nil
-	}
+	// Erst eine Änderung kreuzt sie an oder nimmt das Kreuz weg.
 	schonDabei := []domain.TaskApproval{{Role: "Presse / Öffentlichkeit"}}
 	for _, f := range []struct {
-		alt      domain.Task
-		neu      string
-		erwartet int
+		alt       domain.Task
+		neu       string
+		dazu, weg int
 	}{
-		{domain.Task{ID: 7, Details: nein}, ja, 1},
-		{domain.Task{ID: 7, Details: nein}, nein, 0},
-		{domain.Task{ID: 7, Details: ja}, ja, 0}, // die Schulleitung hat sie herausgenommen
-		{domain.Task{ID: 7, Details: nein, Approvals: schonDabei}, ja, 0},
+		{domain.Task{ID: 7, Details: nein}, ja, 1, 0},
+		{domain.Task{ID: 7, Details: nein}, nein, 0, 0},
+		{domain.Task{ID: 7, Details: ja}, ja, 0, 0}, // die Schulleitung hat sie herausgenommen
+		{domain.Task{ID: 7, Details: nein, Approvals: schonDabei}, ja, 0, 0},
+		{domain.Task{ID: 7, Details: ja, Approvals: schonDabei}, nein, 0, 1},
 	} {
-		nachgeholt = 0
-		h.presseNachholen(ctx, f.alt, domain.Task{ID: 7, Details: f.neu}, "lk@schule.test")
-		if nachgeholt != f.erwartet {
-			t.Errorf("%+v auf %s: %d-mal nachgeholt", f.alt, f.neu, nachgeholt)
+		w, err := h.stellenwechsel(ctx, f.alt, domain.Task{ID: 7, Details: f.neu})
+		if err != nil || len(w.Dazu) != f.dazu || len(w.Weg) != f.weg || (f.dazu == 1 && (w.Dazu[0].TaskID != 7 || w.Dazu[0].Email != "presse@schule.test")) {
+			t.Errorf("%+v auf %s: %+v %v", f.alt, f.neu, w, err)
 		}
 	}
 }

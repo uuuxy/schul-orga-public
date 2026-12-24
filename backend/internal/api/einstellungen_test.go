@@ -102,7 +102,7 @@ func TestAbteilungSpeichernUndLoeschen(t *testing.T) {
 		}
 		return nil
 	}
-	for id, status := range map[string]int{"mint%20zweig": http.StatusOK, "weg": http.StatusNotFound} {
+	for id, status := range map[string]int{"mint zweig": http.StatusOK, "weg": http.StatusNotFound} {
 		if rr := ausfuehren(h.HandleDeleteDepartment, mitID(alsFLA(http.MethodDelete, "/x", ""), id)); rr.Code != status {
 			t.Errorf("%s gelöscht: %d", id, rr.Code)
 		}
