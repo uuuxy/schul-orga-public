@@ -1,0 +1,7 @@
+<!-- Das Zeichen von Schul-Orga: die Kappe aus der Navigation (Material Symbols „school“) auf der
+     Hauptfarbe. Die PNG daneben sind dasselbe Bild; „maskable“ und „apple-touch“ ohne runde Ecken,
+     weil Android und iOS sie selbst zuschneiden. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192" width="192" height="192">
+  <rect width="192" height="192" rx="52" fill="#007258"/>
+  <path fill="#fff" transform="translate(96 96) scale(.148) translate(-480 480)" d="M840-280v-276L480-360 40-600l440-240 440 240v320h-80ZM480-120 200-272v-200l280 152 280-152v200L480-120Z"/>
+</svg>

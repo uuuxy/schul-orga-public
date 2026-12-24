@@ -1,0 +1,98 @@
+/* Reihenfolge: erst die Maße, dann die Farbrollen (theme.css), dann die Bauteilschicht.
+
+   Roboto — SELBST AUSGELIEFERT (@fontsource), nicht von Googles CDN: Das
+   Einbinden über fonts.googleapis.com überträgt die IP-Adresse jedes
+   Besuchers an Google (LG München, 3 O 17493/20) — bei einer Schulanwendung
+   keine Option. Nur die zwei Schnitte, die Material 3 benutzt: 400 und 500. */
+@import "tailwindcss";
+@import "@fontsource/roboto/latin-400.css";
+@import "@fontsource/roboto/latin-500.css";
+
+@import "./styles/theme-mass.css";
+@import "./styles/theme.css";
+@import "./styles/components.css";
+@import "./styles/icons.css";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Sichtbarer Tastatur-Fokus, absichtlich AUSSERHALB aller @layer:
+   ungeschichtete Regeln schlagen geschichtete — damit gewinnt dieser Ring
+   auch gegen die verstreuten outline-none-Utilities, ohne !important.
+   Er erscheint nur bei Tastaturbedienung (:focus-visible), nie beim Klick. */
+:focus-visible {
+  outline: 2px solid var(--color-primary);
+}
+/* Der Abstand ist geschichtet: Wo der Behälter den Ring abschnitte (Menü, Liste, Zelle der Matrix),
+   legt ihn -outline-offset-2 nach innen. */
+@layer base {
+  :focus-visible {
+    outline-offset: 2px;
+  }
+}
+/* Ein Textfeld zeigt den Fokus selbst, wie M3 es vorgibt: Rahmen 2 px und Beschriftung in Primary
+   (FormFieldWrapper). Der Ring käme als zweiter, eckiger Rahmen um das Eingabeelement dazu;
+   Textfelder gelten beim Fokus immer als :focus-visible, auch nach einem Klick. */
+.m3-textfeld .peer:focus-visible {
+  outline: none;
+}
+
+
+/* Globale Stile */
+@layer base {
+  html, body {
+    @apply h-full m-0;
+  }
+  body {
+    @apply bg-surface-container text-on-surface font-sans antialiased transition-colors duration-200;
+  }
+
+  /* Checkboxen */
+  input[type="checkbox"],
+  input[type="radio"] {
+    @apply text-primary focus:ring-primary h-4 w-4 rounded border-outline cursor-pointer accent-primary;
+  }
+
+  /* Buttons Global Reset/Basis */
+  button {
+    @apply cursor-pointer;
+  }
+}
+
+@media print {
+    /* Navigation, Seitenleisten und Aktionen ausblenden */
+    header, nav, aside, .no-print, button:not(.m3-chip[aria-pressed='true']) {
+        display: none !important;
+    }
+    /* Ein offener Antrag druckt seine eigene Seite (AntragDruck.svelte), sonst nichts. */
+    body:has(> .druckseite) > :not(.druckseite) {
+        display: none !important;
+    }
+
+    /* Hintergrund und Farben für Tinte sparen zurücksetzen */
+    body {
+        background: white !important;
+        color: black !important;
+    }
+
+    /* Volle Breite und korrekten Überlauf sicherstellen */
+    main {
+        width: 100% !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        overflow: visible !important;
+    }
+}
+@layer base {
+  /* Fix disappearing lines on autofill.
+     KEIN border hier: Der Container-Rahmen übernimmt die Border.
+     Ein border am input-Element selbst würde als senkrechter Trennstrich
+     neben der Endung (@…) im Anmeldefeld erscheinen. */
+  input:-webkit-autofill,
+  textarea:-webkit-autofill,
+  select:-webkit-autofill {
+    -webkit-text-fill-color: var(--color-on-surface) !important;
+    caret-color: var(--color-on-surface);
+    -webkit-box-shadow: 0 0 0px 1000px var(--color-surface-container-lowest) inset !important;
+    transition: background-color 5000s ease-in-out 0s;
+  }
+}

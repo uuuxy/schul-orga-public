@@ -1,0 +1,175 @@
+@theme {
+  /* Die Farbrollen von Material 3 für Tailwind, aus der Hausfarbe #009b77. Oben das helle Schema, dann
+     das dunkle (…-dark), das .dark unten einsetzt. */
+  --color-surface: #f9fafb;
+  --color-surface-container-lowest: #ffffff;
+  --color-surface-container-low: #f3f4f6;
+  --color-surface-container: #f3f4f6;
+  --color-surface-container-high: #e5e7eb;
+  --color-surface-container-highest: #e0e2e5;
+
+  /* Primary: der hellste Ton der Marke, dessen Schrift auf allen Flächen lesbar ist, auch im Dialog
+     (mindestens 4,5:1, geprüft in frontend-hygiene-farben.test.ts) */
+  --color-primary: #007258;
+  --color-primary-hover: #005f49;
+  --color-on-primary: #ffffff;
+  --color-primary-container: #bcebe0;
+  --color-on-primary-container: #002018;
+
+  --color-secondary: #4b635b;
+  --color-secondary-container: #cde8df;
+  --color-on-secondary: #ffffff;
+  --color-on-secondary-container: #07201a;
+
+  --color-tertiary: #406082;
+  --color-tertiary-container: #d3e4ff;
+  --color-on-tertiary: #ffffff;
+  --color-on-tertiary-container: #001d36;
+
+  --color-error: #ba1a1a;
+  --color-error-container: #ffdad6;
+  --color-on-error: #ffffff;
+  --color-on-error-container: #410002;
+
+  /* Erfolg und Warnung: eigene Rollen, M3 kennt nur Fehler. */
+  --color-success: #008a62;
+  --color-success-container: #bcebe0;
+  --color-on-success: #ffffff;
+  --color-on-success-container: #002018;
+
+  --color-warning: #8b5000;
+  --color-warning-container: #ffdcbe;
+  --color-on-warning: #ffffff;
+  --color-on-warning-container: #2c1600;
+
+  --color-on-surface: #191c1b;
+  --color-on-surface-variant: #3f4945;
+
+  --color-outline: #6f7975;
+  --color-outline-variant: #bec9c4;
+
+  /* Snackbar, Abdunklung. light-dark() folgt color-scheme (.dark), Kontrast > 10:1 */
+  --color-inverse-surface: light-dark(#2b3230, #e1e3e0);
+  --color-inverse-on-surface: light-dark(#ecf2ee, #2b3230);
+  --color-inverse-primary: light-dark(#81d6b8, #006b52);
+  --color-scrim: #000000;
+
+  /* Das dunkle Schema */
+  --color-surface-dark: #0e1513;
+  --color-surface-container-lowest-dark: #090f0e;
+  --color-surface-container-low-dark: #161e1b;
+  --color-surface-container-dark: #1a221f;
+  --color-surface-container-high-dark: #252d2a;
+  --color-surface-container-highest-dark: #303834;
+
+  --color-primary-dark: #81d6b8;
+  --color-primary-hover-dark: #6fc4a6;
+  --color-on-primary-dark: #00382a;
+  --color-primary-container-dark: #00513d;
+  --color-on-primary-container-dark: #9df3d6;
+
+  --color-secondary-dark: #b1ccc3;
+  --color-secondary-container-dark: #344c44;
+  --color-on-secondary-dark: #1c352e;
+  --color-on-secondary-container-dark: #cde8df;
+
+  --color-tertiary-dark: #a8cceb;
+  --color-tertiary-container-dark: #26486a;
+  --color-on-tertiary-dark: #0c3152;
+  --color-on-tertiary-container-dark: #d3e4ff;
+
+  --color-error-dark: #ffb4ab;
+  --color-error-container-dark: #93000a;
+  --color-on-error-dark: #690005;
+  --color-on-error-container-dark: #ffdad6;
+
+  --color-success-dark: #56dbb0;
+  --color-success-container-dark: #00513e;
+  --color-on-success-dark: #00382a;
+  /* M3: Im dunklen Schema trägt der Container Ton 30, seine Schrift Ton 90 –
+     also der helle Container-Ton. Fehlte bisher: dunkle Schrift auf dunkler
+     Fläche bei „Genehmigt" und allen Warn-Marken. */
+  --color-on-success-container-dark: #bcebe0;
+
+  --color-warning-dark: #ffb866;
+  --color-warning-container-dark: #633b00;
+  --color-on-warning-dark: #4b2800;
+  --color-on-warning-container-dark: #ffdcbe;
+
+  --color-on-surface-dark: #e1e3e0;
+  --color-on-surface-variant-dark: #bec9c4;
+
+  --color-outline-dark: #88938f;
+  --color-outline-variant-dark: #3f4945;
+
+  --shadow-elevation-1: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+  --shadow-elevation-2: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+  --shadow-elevation-3: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+
+  /* --font-sans steht in theme-mass.css (Roboto, selbst gebündelt). */
+}
+
+@layer base {
+  .dark {
+    color-scheme: dark;
+    --color-surface: var(--color-surface-dark);
+    --color-surface-container-lowest: var(--color-surface-container-lowest-dark);
+    --color-surface-container-low: var(--color-surface-container-low-dark);
+    --color-surface-container: var(--color-surface-container-dark);
+    --color-surface-container-high: var(--color-surface-container-high-dark);
+    --color-surface-container-highest: var(--color-surface-container-highest-dark);
+
+    --color-primary: var(--color-primary-dark);
+    --color-primary-hover: var(--color-primary-hover-dark);
+    --color-on-primary: var(--color-on-primary-dark);
+    --color-primary-container: var(--color-primary-container-dark);
+    --color-on-primary-container: var(--color-on-primary-container-dark);
+
+    --color-secondary: var(--color-secondary-dark);
+    --color-secondary-container: var(--color-secondary-container-dark);
+    --color-on-secondary: var(--color-on-secondary-dark);
+    --color-on-secondary-container: var(--color-on-secondary-container-dark);
+
+    --color-tertiary: var(--color-tertiary-dark);
+    --color-tertiary-container: var(--color-tertiary-container-dark);
+    --color-on-tertiary: var(--color-on-tertiary-dark);
+    --color-on-tertiary-container: var(--color-on-tertiary-container-dark);
+
+    --color-error: var(--color-error-dark);
+    --color-error-container: var(--color-error-container-dark);
+    --color-on-error: var(--color-on-error-dark);
+    --color-on-error-container: var(--color-on-error-container-dark);
+
+    --color-success: var(--color-success-dark);
+    --color-success-container: var(--color-success-container-dark);
+    --color-on-success: var(--color-on-success-dark);
+    --color-on-success-container: var(--color-on-success-container-dark);
+
+    --color-warning: var(--color-warning-dark);
+    --color-warning-container: var(--color-warning-container-dark);
+    --color-on-warning: var(--color-on-warning-dark);
+    --color-on-warning-container: var(--color-on-warning-container-dark);
+
+    --color-on-surface: var(--color-on-surface-dark);
+    --color-on-surface-variant: var(--color-on-surface-variant-dark);
+
+    --color-outline: var(--color-outline-dark);
+    --color-outline-variant: var(--color-outline-variant-dark);
+
+    --shadow-elevation-1: 0 1px 2px 0 rgba(0, 0, 0, 0.5);
+    --shadow-elevation-2: 0 4px 6px -1px rgba(0, 0, 0, 0.5);
+    --shadow-elevation-3: 0 10px 15px -3px rgba(0, 0, 0, 0.5);
+  }
+
+  /* Was der Browser selbst einträgt, färbt er sonst hell, auch im dunklen Schema. */
+  :is(.dark, [data-theme="dark"]) input:-webkit-autofill,
+  :is(.dark, [data-theme="dark"]) input:-webkit-autofill:hover, 
+  :is(.dark, [data-theme="dark"]) input:-webkit-autofill:focus, 
+  :is(.dark, [data-theme="dark"]) input:-webkit-autofill:active {
+      -webkit-box-shadow: 0 0 0 1000px var(--color-surface) inset !important;
+      -webkit-text-fill-color: var(--color-on-surface) !important;
+      caret-color: var(--color-on-surface) !important;
+      background-clip: content-box !important;
+      transition: background-color 5000s ease-in-out 0s;
+  }
+}

@@ -1,0 +1,18 @@
+# Nur für die Entwicklung: eine Datenbank für „go run ./cmd/server“ und die Tests gegen Postgres
+# (docs/DEVELOPMENT.md). Auf dem Server läuft docker-compose.prod.yml.
+name: schul-orga-entwicklung
+
+services:
+  db:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_USER: schulorga
+      POSTGRES_PASSWORD: schulorga
+      POSTGRES_DB: schulorga
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - daten:/var/lib/postgresql/data
+
+volumes:
+  daten:

@@ -1,0 +1,221 @@
+name: CI
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  # ============================================
+  # DOKUMENTATION: Markdown
+  # ============================================
+  config-validation:
+    name: Docs
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Markdown Lint
+        uses: DavidAnson/markdownlint-cli2-action@v25
+        with:
+          globs: 'docs/**/*.md'
+
+  # ============================================
+  # FRONTEND: Lint, Type Check, Build
+  # ============================================
+  frontend:
+    name: Frontend CI
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./frontend
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          package_json_file: frontend/package.json # "packageManager" nennt die Fassung
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+          cache: 'pnpm'
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Security Audit (HIGH/CRITICAL im ausgelieferten Frontend)
+        run: VERSUCHE=3 ../scripts/npm-audit-gate.sh
+
+      - name: Lint
+        run: pnpm run lint
+
+      - name: Type Check
+        run: pnpm run check
+
+      - name: Build
+        run: pnpm run build
+
+      - name: Unit Tests
+        run: pnpm test -- run
+
+  # ============================================
+  # BACKEND: Build & Verify
+  # ============================================
+  backend:
+    name: Backend CI
+    runs-on: ubuntu-latest
+    # Die Store-Tests laufen gegen eine echte Postgres (scripts/go-test.sh).
+    services:
+      postgres:
+        image: postgres:15-alpine # wie auf dem Server (docker-compose.prod.yml)
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    defaults:
+      run:
+        working-directory: ./backend
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+
+      - name: Verify Dependencies
+        run: go mod verify
+
+      - name: Format (gofmt)
+        run: ../scripts/gofmt-gate.sh
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Build
+        run: go build -v ./...
+
+      - name: Test (mit Race-Detektor und Store-Tests gegen Postgres)
+        run: ../scripts/go-test.sh -v -race ./...
+        env:
+          DB_HOST: localhost
+          DB_PORT: 5432
+          DB_USER: postgres
+          DB_PASSWORD: postgres
+
+      - name: Dead Code (deadcode)
+        run: ../scripts/deadcode-gate.sh
+
+      - name: Vulnerabilities (govulncheck)
+        run: ../scripts/govulncheck-gate.sh
+
+      - name: Static Security Analysis (gosec, Ratsche)
+        run: ../scripts/gosec-gate.sh
+
+  # ============================================
+  # END-TO-END: Playwright gegen gebautes Frontend, Backend und Postgres
+  # ============================================
+  e2e:
+    name: End-to-End (Playwright)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:15-alpine # wie auf dem Server (docker-compose.prod.yml)
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          package_json_file: frontend/package.json # "packageManager" nennt die Fassung
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+          cache: 'pnpm'
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Install Dependencies
+        working-directory: ./frontend
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Chromium for Playwright
+        working-directory: ./frontend
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: End-to-End Tests
+        run: ./scripts/e2e.sh
+        env:
+          DB_HOST: localhost
+          DB_PORT: 5432
+          DB_USER: postgres
+          DB_PASSWORD: postgres
+
+      - name: Upload Playwright Results
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-ergebnisse
+          path: frontend/test-results/
+          retention-days: 7
+
+  # ============================================
+  # DOCKER: Build & Push to GitHub Packages
+  # ============================================
+  docker:
+    name: Docker Build & Push
+    runs-on: ubuntu-latest
+    needs: [frontend, backend, e2e, config-validation]
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
+    
+    # WICHTIG: Diese Berechtigungen sind nötig, um Pakete hochzuladen
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Log in to the Container registry
+        uses: docker/login-action@v4
+        with:
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+          registry: ghcr.io
+
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          # Hochgeladen wird nur aus dem privaten Repository. Im öffentlichen zeigt der Schritt,
+          # dass sich das Abbild bauen lässt.
+          push: ${{ github.event.repository.private }}
+          # Hier werden zwei Tags erstellt: einmal "latest" und einmal der Hash
+          tags: |
+            ghcr.io/${{ github.repository }}:latest
+            ghcr.io/${{ github.repository }}:${{ github.sha }}

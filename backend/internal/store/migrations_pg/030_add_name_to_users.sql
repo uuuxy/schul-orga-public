@@ -1,0 +1,7 @@
+-- +goose Up
+ALTER TABLE users ADD COLUMN IF NOT EXISTS first_name TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS last_name TEXT;
+
+-- +goose Down
+ALTER TABLE users DROP COLUMN IF NOT EXISTS first_name;
+ALTER TABLE users DROP COLUMN IF NOT EXISTS last_name;

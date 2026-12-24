@@ -1,0 +1,22 @@
+{{.Kopf}}
+
+{{.Satz}}
+{{- if .Zitat}}
+
+„{{.Zitat}}“
+{{- end}}
+{{- if .Angaben}}
+{{range .Angaben}}
+{{.Name}}: {{.Wert}}
+{{- end}}
+{{- end}}
+{{- if .Link}}
+
+{{.Knopf}}: {{.Link}}
+{{- end}}
+{{- if .Hinweis}}
+
+{{.Hinweis}}
+{{- end}}
+
+Diese E-Mail kommt automatisch aus Schul-Orga.

@@ -1,0 +1,28 @@
+# Git
+.git
+.gitignore
+
+# Node
+node_modules
+frontend/node_modules
+npm-debug.log
+pnpm-debug.log
+
+# Go
+backend/server
+backend/server.exe
+
+# Build Artifacts
+dist
+frontend/dist
+
+# Data
+data
+backups
+tasks.db
+tasks.db-wal
+tasks.db-shm
+
+# IDE
+.vscode
+.idea

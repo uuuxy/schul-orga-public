@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Vollständige Prüfung vor jedem Push, dieselben Schritte wie die CI. Eingerichtet mit
+# ./scripts/install-hooks.sh. Was hier rot ist, wäre auf GitHub auch rot geworden.
+#
+# Ein nicht erreichbarer Audit-Endpunkt (npm-audit-gate.sh, Exit 2) hält den Push nicht auf:
+# Ein fremder Ausfall ist kein Befund.
+set -uo pipefail
+cd "$(git rev-parse --show-toplevel)" || exit 1
+
+schritt() {
+  echo "▸ $1"
+  shift
+  if ! "$@"; then
+    echo "✗ Push abgebrochen: $*"
+    exit 1
+  fi
+}
+
+schritt "go vet" bash -c 'cd backend && go vet ./...'
+schritt "Go-Tests mit den Ratschen und den Store-Tests gegen Postgres" ./scripts/go-test.sh
+schritt "Vitest mit den Ratschen für Dateigröße und Farben" pnpm --dir frontend --silent test -- run
+schritt "deadcode" ./scripts/deadcode-gate.sh
+schritt "govulncheck" ./scripts/govulncheck-gate.sh
+schritt "gosec" ./scripts/gosec-gate.sh
+
+# End-to-End braucht ein lokales Postgres (scripts/e2e.sh legt darin eine Wegwerf-Datenbank
+# an). Läuft keines, sagt der Hook das, statt still weniger zu prüfen.
+if pg_isready -q -h "${DB_HOST:-localhost}" -p "${DB_PORT:-5432}" 2>/dev/null; then
+  schritt "End-to-End (Playwright)" ./scripts/e2e.sh
+else
+  echo "⚠ Kein Postgres erreichbar: End-to-End-Tests übersprungen (die CI führt sie aus)."
+fi
+
+echo "▸ pnpm audit"
+./scripts/npm-audit-gate.sh
+case $? in
+0) ;;
+2) echo "⚠ Audit-Endpunkt nicht erreichbar, pnpm audit übersprungen." ;;
+*) echo "✗ Push abgebrochen: pnpm audit" && exit 1 ;;
+esac
+echo "✓ pre-push bestanden."

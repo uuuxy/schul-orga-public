@@ -1,0 +1,112 @@
+@layer components {
+    /* Animationen */
+    .animate-fade-in {
+        animation: fadeIn 0.2s ease-out forwards;
+    }
+    @keyframes fadeIn {
+        from { opacity: 0; }
+        to { opacity: 1; }
+    }
+
+    /* Knöpfe (M3 filled, outlined, text, tonal, icon); im Code über ui/Button.svelte. */
+    .btn-primary {
+        @apply px-6 py-2.5 bg-primary text-on-primary font-medium rounded-full shadow-elevation-1 hover:shadow-elevation-2 active:shadow-none hover:bg-primary-hover active:scale-[0.98] transition-all duration-200 ease-in-out flex items-center justify-center gap-2;
+    }
+    .btn-secondary {
+        @apply px-6 py-2.5 bg-transparent text-primary font-medium rounded-full border border-outline hover:bg-primary/10 active:bg-primary/20 transition-all duration-200 ease-in-out flex items-center justify-center gap-2;
+    }
+    .btn-text {
+        @apply px-3 py-2 bg-transparent text-primary font-medium rounded-full hover:bg-primary/10 transition-colors duration-200;
+    }
+    /* M3 „filled tonal": nachgeordnete Aktion auf getönter Fläche. */
+    .btn-tonal {
+        @apply px-6 py-2.5 bg-secondary-container text-on-secondary-container font-medium rounded-full hover:shadow-elevation-1 transition-all duration-200 flex items-center justify-center gap-2;
+    }
+    /* Icon-Button: rund, mindestens 40 px wie der M3-Icon-Button, Symbol erbt die Textfarbe. */
+    .btn-icon {
+        @apply min-h-10 min-w-10 p-2 rounded-full text-on-surface-variant hover:bg-surface-container-highest transition-colors flex items-center justify-center;
+    }
+    /* Kompaktstufe für dichte Leisten (nur Innenabstand und Schriftgrad). */
+    .btn-sm {
+        @apply px-4 py-1.5 text-sm;
+    }
+    .btn-primary, .btn-secondary, .btn-text, .btn-tonal, .btn-icon {
+        @apply disabled:opacity-50 disabled:cursor-not-allowed;
+    }
+    /* Chip (M3 Filter chip): ausgewählt im Secondary Container, der Zustand steht in
+       aria-pressed, bei einem Chip mit Menü in data-gewaehlt. Für Mehrfachwahl
+       M3FilterChip, für eine Wahl aus wenigen SegmentedToggle. 32 px hoch, die
+       Tippfläche 48: Brechen Chips um, brauchen die Zeilen 16 px Abstand (gap-y-4). */
+    .m3-chip {
+        @apply flex min-h-8 cursor-pointer items-center justify-center gap-2 rounded-lg border border-outline-variant px-4 py-1 text-sm font-medium text-on-surface-variant transition-colors hover:bg-surface-container;
+    }
+    .m3-chip[aria-pressed='true'], .m3-chip[data-gewaehlt] {
+        @apply border-transparent bg-secondary-container text-on-secondary-container;
+    }
+
+    /* ── Tippfläche (Material 3) ──────────────────────────────────────────────
+       „Touch targets should be at least 48 x 48 dp … can extend beyond the visual
+       bounds of an element“ (M3, Accessibility). Wie `.touch` in Googles
+       material-web liegt die Fläche unsichtbar um das Element und verschiebt
+       nichts; was größer ist, behält seine eigene, nur mit eckigen Ecken (die
+       Rundung eines Elements nimmt dem Browser sonst die Ecken der Fläche).
+       Nachbarn brauchen so viel Abstand, dass sich die Flächen nicht überlappen
+       (zwei Symbolknöpfe zu 40 px: 8 px), sonst nimmt der spätere dem früheren
+       einen Streifen. z-index -1 im eigenen Stapel: unter dem Inhalt, über dem
+       Hintergrund. Gate: e2e/tippflaechen.spec.ts misst jede Fläche im Browser. */
+    .btn-primary, .btn-secondary, .btn-text, .btn-tonal, .btn-icon, .m3-chip, .tippflaeche {
+        position: relative;
+        isolation: isolate;
+    }
+    .btn-primary::before, .btn-secondary::before, .btn-text::before, .btn-tonal::before,
+    .btn-icon::before, .m3-chip::before, .tippflaeche::before {
+        content: '';
+        position: absolute;
+        z-index: -1;
+        top: 50%;
+        left: 50%;
+        width: max(100%, 3rem);
+        height: max(100%, 3rem);
+        transform: translate(-50%, -50%);
+    }
+
+    /* ── State-Layer (Material 3, Hausmuster aus der Bibliothek) ──────────────
+       M3 gibt Rückmeldung nicht durch Farbwechsel, sondern durch eine
+       durchscheinende Schicht über der unveränderten Fläche: 8 % bei Hover,
+       10 % bei Fokus und beim Drücken. currentColor ist der Trick — die
+       Schicht nimmt die Textfarbe des Elements und passt damit automatisch
+       zur jeweiligen „on-"-Rolle. ::after statt Hintergrundwechsel, damit
+       Rand, Schatten und Beschriftung unberührt bleiben.
+
+       Gilt für alle Buttons. */
+    button,
+    .m3-state {
+        position: relative;
+        isolation: isolate;
+    }
+    button::after,
+    .m3-state::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        background-color: currentColor;
+        opacity: 0;
+        pointer-events: none;
+        /* Kürzer als der Rest (M3 „short2"): Der State-Layer beantwortet den
+           Zeiger, er transportiert nichts. */
+        transition: opacity 100ms var(--default-transition-timing-function);
+    }
+    button:hover:not(:disabled)::after,
+    .m3-state:hover:not(:disabled)::after {
+        opacity: 0.08;
+    }
+    button:focus-visible:not(:disabled)::after,
+    .m3-state:focus-visible:not(:disabled)::after {
+        opacity: 0.1;
+    }
+    button:active:not(:disabled)::after,
+    .m3-state:active:not(:disabled)::after {
+        opacity: 0.1;
+    }
+}

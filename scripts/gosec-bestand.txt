@@ -1,0 +1,10 @@
+# Bestand für scripts/gosec-gate.sh: Funde von gosec am 09.11.2026, je Regel und Datei gezählt.
+# Format: <Anzahl> <Regel> <Datei relativ zu backend/>. Die Liste darf nur schrumpfen.
+# Wer einen Fund behebt, senkt die Zahl oder löscht die Zeile; neue Funde kommen nicht hinein.
+
+# G124 Cookie ohne festes Secure: Secure hängt bewusst davon ab, ob die Verbindung HTTPS ist
+# (lokal ohne). Das CSRF-Cookie liest die Oberfläche, deshalb ist es nicht HttpOnly.
+1 G124 internal/api/auth/auth_session.go
+
+# G402 TLS ohne Zertifikatsprüfung: nur mit SMTP_SKIP_VERIFY, Standard ist die Prüfung.
+1 G402 internal/mail/smtp_transport.go

@@ -1,0 +1,55 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# Dependencies
+node_modules
+
+# Build outputs
+dist
+dist-ssr
+.svelte-kit
+
+# Environment
+*.local
+.env
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Playwright
+playwright-report
+test-results
+
+
+# Test and Lint Logs
+*_log.txt
+*_output.txt
+*_output.json
+*_report.json
+*_out.txt
+*_result.txt
+debug_*.txt
+test_*.txt
+check_*.txt
+svelte-check-output.txt
+lint_*.txt
+build_log.txt
+error_log.txt
+eslint-report*.json
+eslint_*.json
+lint-output.json
+smoke_report.json

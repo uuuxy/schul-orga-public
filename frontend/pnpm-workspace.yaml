@@ -1,0 +1,6 @@
+# Einstellungen von pnpm. Seine Fassung steht nur in package.json ("packageManager"): Jedes pnpm ab 10
+# holt sie sich selbst, das Dockerfile und die CI lesen sie dort.
+
+# Eine neue Fassung eines Pakets kommt frühestens einen Tag nach ihrem Erscheinen herein. Bis dahin
+# fallen untergeschobene Fassungen meist auf und sind wieder weg.
+minimumReleaseAge: 1440

@@ -1,0 +1,5 @@
+-- +goose Up
+ALTER TABLE wishes ADD COLUMN IF NOT EXISTS version INTEGER NOT NULL DEFAULT 1;
+
+-- +goose Down
+ALTER TABLE wishes DROP COLUMN IF EXISTS version;

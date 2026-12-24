@@ -1,0 +1,107 @@
+/* Maßskalen: Schriftfamilie, Typo-Stufen, Radien, Schatten, Bewegung.
+   Übernommen aus dem Bibliothek-Projekt (Hausmuster „die Skala statt der
+   Aufrufe"): Die Klassennamen im Markup bleiben stehen, ihre Werte kommen
+   aus den Material-3-Skalen. Von app.css eingebunden. */
+
+@theme {
+    /* Roboto wird selbst ausgeliefert (@fontsource, siehe app.css) — nur die
+       zwei Schnitte, die Material 3 tatsächlich benutzt: 400 und 500. */
+    --font-sans: 'Roboto', 'system-ui', sans-serif;
+
+    /* ── Schriftstärken ───────────────────────────────────────────────────────
+       Material 3 kennt in Roboto praktisch nur Regular (400) und Medium (500);
+       Hierarchie entsteht über Größe und Farbe, nicht über immer fettere
+       Schrift. Ein font-bold, das auf 700 zeigt, müsste der Browser aus den
+       zwei gebündelten Schnitten synthetisch verzerren — deshalb rücken die
+       Stufen zusammen: medium→400, semibold/bold→500 (wie in der Bibliothek). */
+    --font-weight-medium: 400;
+    --font-weight-semibold: 500;
+    --font-weight-bold: 500;
+
+    /* ── Typo-Skala (Material 3) ──────────────────────────────────────────────
+       Gezählt am 15.08.2026: ~12 verschiedene Schriftgrößen, darunter frei
+       gewählte Pixelwerte (text-[9px]/[10px]/[11px]/[14px]) in 21 Dateien —
+       keine semantische Skala. M3 definiert je Stufe DREI Werte: Größe,
+       Zeilenhöhe und Laufweite; gerade die Laufweite (mehr Luft bei kleiner
+       Schrift) macht den Unterschied zwischen „fast richtig" und richtig.
+
+       Zuordnung auf die vorhandenen Klassennamen: xs→body-small,
+       sm→body-medium, base→body-large, lg→title-large, xl→headline-small,
+       2xl→headline-medium, 3xl→headline-large, 4xl→display-small. */
+    --text-xs: 0.75rem; /* 12 px — body-small */
+    --text-xs--line-height: 1rem;
+    --text-xs--letter-spacing: 0.03125rem;
+    /* label-small — die KLEINSTE Stufe, die Material 3 kennt: 11 px. Ersetzt
+       die handgesetzten 9-, 10- und 11-px-Größen (Badges, Zähler, Hilfszeilen). */
+    --text-label-small: 0.6875rem; /* 11 px */
+    --text-label-small--line-height: 1rem;
+    --text-label-small--letter-spacing: 0.03125rem;
+    --text-sm: 0.875rem; /* 14 px — body-medium */
+    --text-sm--line-height: 1.25rem;
+    --text-sm--letter-spacing: 0.015625rem;
+    --text-base: 1rem; /* 16 px — body-large */
+    --text-base--line-height: 1.5rem;
+    --text-base--letter-spacing: 0.03125rem;
+    --text-lg: 1.375rem; /* 22 px — title-large */
+    --text-lg--line-height: 1.75rem;
+    --text-lg--letter-spacing: 0rem;
+    --text-xl: 1.5rem; /* 24 px — headline-small */
+    --text-xl--line-height: 2rem;
+    --text-xl--letter-spacing: 0rem;
+    --text-2xl: 1.75rem; /* 28 px — headline-medium */
+    --text-2xl--line-height: 2.25rem;
+    --text-2xl--letter-spacing: 0rem;
+    --text-3xl: 2rem; /* 32 px — headline-large */
+    --text-3xl--line-height: 2.5rem;
+    --text-3xl--letter-spacing: 0rem;
+    --text-4xl: 2.25rem; /* 36 px — display-small */
+    --text-4xl--line-height: 2.75rem;
+    --text-4xl--letter-spacing: 0rem;
+
+    /* ── Laufweite ────────────────────────────────────────────────────────────
+       M3 benutzt NIE negative Laufweite. tracking-tight wird auf 0 gesetzt,
+       damit vorhandene Aufrufe keinen Schaden anrichten; die wide-Stufen
+       rücken auf M3-Werte (Versalien-Labels bekommen mehr Luft). */
+    --tracking-tighter: 0rem;
+    --tracking-tight: 0rem;
+    --tracking-normal: 0rem;
+    --tracking-wide: 0.03125rem;
+    --tracking-wider: 0.0625rem;
+    --tracking-widest: 0.09375rem;
+
+    /* ── Eckenradien: Material-3-Shape-Skala ──────────────────────────────────
+       Gezählt am 15.08.2026: 8 verschiedene Radius-Werte im Einsatz, die
+       definierten --radius-m3-* wurden nur 2× benutzt. M3 rundet nicht überall
+       gleich: Skala 4/8/12/16/28 px plus Pille, zugeordnet nach Bauteilrolle
+       (Menüs 4, Chips 8, Karten 12, Navigationsflächen 16, Dialoge 28,
+       Buttons Pille). Zuordnung wie in der Bibliothek: sm→extra-small,
+       md→small, lg/xl→medium, 2xl→large, 3xl/4xl→extra-large.
+       rounded-full bleibt unangetastet. */
+    --radius-xs: 2px;
+    --radius-sm: 4px;
+    --radius-md: 8px;
+    --radius-lg: 12px;
+    --radius-xl: 12px;
+    --radius-2xl: 16px;
+    --radius-3xl: 28px;
+    --radius-4xl: 28px;
+
+    /* ── Schatten ─────────────────────────────────────────────────────────────
+       Gezählt am 15.08.2026: 10 verschiedene Schatten (shadow-sm 83×, die
+       --shadow-elevation-* nur 21×). Ein Verwaltungswerkzeug braucht zwei
+       Aussagen: „liegt auf der Fläche" und „schwebt darüber" — die Stufen
+       bleiben als Klassen erhalten, rücken aber eng zusammen. */
+    --shadow-xs: 0 1px 1px rgb(15 23 42 / 0.04);
+    --shadow-sm: 0 1px 2px rgb(15 23 42 / 0.06);
+    --shadow-md: 0 1px 3px rgb(15 23 42 / 0.08);
+    --shadow-lg: 0 2px 6px rgb(15 23 42 / 0.09);
+    --shadow-xl: 0 4px 12px rgb(15 23 42 / 0.11);
+    --shadow-2xl: 0 8px 24px rgb(15 23 42 / 0.14);
+
+    /* ── Bewegung (Material 3) ────────────────────────────────────────────────
+       M3 „short4": 200 ms, und die M3-Kurve endet auf (0, 1) statt Tailwinds
+       M2-Erbe (0.2, 1) — die Bewegung kommt entschiedener zum Stehen. Wirkt
+       auf jede transition-Utility ohne explizite Dauer/Kurve. */
+    --default-transition-duration: 200ms;
+    --default-transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
+}

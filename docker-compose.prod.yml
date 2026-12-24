@@ -1,0 +1,243 @@
+# =============================================================================
+# Production Docker Compose for Schul-Orga
+# =============================================================================
+#
+# USAGE:
+#   1. Kopiere .env.prod.example zu .env.prod und fülle die Werte aus
+#   2. Bauen und starten: ./update.sh (oder: docker compose --env-file .env.prod -f docker-compose.prod.yml up -d --build)
+#   3. Logs ansehen: docker logs -f school-calendar-app
+#
+# Alles Weitere, auch Sichern und Wiederherstellen: docs/BETRIEB.md
+#
+# =============================================================================
+#
+# DIENSTE:
+#   - db:        PostgreSQL
+#   - pg-backup: sichert die Datenbank alle vier Stunden nach ./backups
+#   - app:       die Anwendung (Go-Backend und Svelte-Frontend)
+# HTTPS macht ein eigener Caddy, der über das Netz caddy_global_net hereinreicht.
+#
+# =============================================================================
+
+# Fester Projektname = der Name, unter dem die Container auf dem Server laufen
+# (Label com.docker.compose.project, geprüft am 08.11.2026: "schul-orga").
+# Der frühere Wert "school-task-calendar" passte nur zu zwei alten Volumes; mit
+# ihm wollte `up` ein zweites Projekt mit denselben festen container_name-
+# Namen anlegen, und JEDES Update brach mit einem Namenskonflikt ab, während
+# die alten Container weiterliefen.
+# Die Daten hängen nicht am Projektnamen: Die Volumes tragen feste Namen
+# (school-calendar-pgdata usw.). Dass Compose zu pgdata/uploads warnt, sie
+# gehörten einem anderen Projekt, ist nur ein Hinweis, kein Fehler.
+name: schul-orga
+
+services:
+  # ---------------------------------------------------------------------------
+  # PostgreSQL Database - Self-Healing Configuration
+  # ---------------------------------------------------------------------------
+  db:
+    image: postgres:15-alpine
+    container_name: school-calendar-db
+    restart: always # Startet IMMER neu bei Crash oder Server-Reboot
+    # Erhöhte Limits für 150+ gleichzeitige Nutzer
+    command: postgres -c max_connections=300 -c shared_buffers=256MB -c work_mem=4MB
+
+    environment:
+      POSTGRES_USER: ${DB_USER:-planer_user}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD must be set}
+      POSTGRES_DB: ${DB_NAME:-schulplaner_db}
+
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+
+    # Der "Puls-Check" - erkennt hängende Datenbanken
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U ${DB_USER:-planer_user} -d ${DB_NAME:-schulplaner_db}" ]
+      interval: 10s # Alle 10 Sekunden prüfen
+      timeout: 5s # Darf max 5 Sek dauern
+      retries: 5 # Nach 5 Fehlschlägen gilt er als "unhealthy"
+      start_period: 10s # Gib ihm beim Start kurz Ruhe
+
+    # Security hardening
+    security_opt:
+      - no-new-privileges:true
+
+    # Resource limits (erhöht für 150+ Nutzer, 300 Connections)
+    deploy:
+      resources:
+        limits:
+          cpus: '2.0'
+          memory: 1024M
+        reservations:
+          cpus: '0.5'
+          memory: 256M
+
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # ---------------------------------------------------------------------------
+  # PostgreSQL Backup - Automated Dumps
+  # ---------------------------------------------------------------------------
+  pg-backup:
+    # Dieselbe Fassung wie die Datenbank: Was ein neueres pg_dump schreibt, versteht Postgres 15 nicht.
+    image: prodrigestivill/postgres-backup-local:15
+    restart: always
+    user: postgres:postgres
+    volumes:
+      - ./backups:/backups
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      - POSTGRES_HOST=db
+      - POSTGRES_DB=${DB_NAME:-schulplaner_db}
+      - POSTGRES_USER=${DB_USER:-planer_user}
+      - POSTGRES_PASSWORD=${DB_PASSWORD:?DB_PASSWORD must be set}
+      - POSTGRES_EXTRA_OPTS=-Z9 --schema=public --blobs
+      - SCHEDULE=0 */4 * * *
+      - BACKUP_KEEP_DAYS=7
+      - BACKUP_KEEP_WEEKS=4
+      - BACKUP_KEEP_MONTHS=6
+      - HEALTHCHECK_PORT=8080
+    healthcheck:
+      test: [ "CMD", "curl", "-f", "http://localhost:8080/health" ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  # ---------------------------------------------------------------------------
+  # Anhänge: Der Ordner gehört dem Benutzer der Anwendung (läuft einmal beim Start)
+  # ---------------------------------------------------------------------------
+  upload-init:
+    image: alpine:3.24
+    container_name: school-calendar-upload-init
+    restart: "no"
+    command:
+      - sh
+      - -lc
+      - |
+        set -eu
+        mkdir -p /app/uploads
+        chown -R 10001:10001 /app/uploads
+        chmod -R u+rwX /app/uploads
+    volumes:
+      - app_uploads:/app/uploads
+
+  # ---------------------------------------------------------------------------
+  # Application Server
+  # ---------------------------------------------------------------------------
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        TARGETOS: linux
+        TARGETARCH: amd64
+        GIT_COMMIT: ${GIT_COMMIT:-}
+    image: school-task-calendar:${APP_VERSION:-latest}
+    container_name: school-calendar-app
+    restart: unless-stopped
+
+    # Warte bis die Datenbank WIRKLICH bereit ist (nicht nur gestartet)
+    depends_on:
+      db:
+        condition: service_healthy
+      upload-init:
+        condition: service_completed_successfully
+
+    # Security hardening
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp:noexec,nosuid,nodev,size=64m
+
+    expose:
+      - "8080"
+
+    volumes:
+      - app_uploads:/app/uploads
+
+    env_file:
+      - .env.prod
+
+    environment:
+      - PORT=8080
+      - ENV=production
+      - TRUST_PROXY=true
+      # PostgreSQL Connection (uses internal Docker network)
+      - POSTGRES_HOST=db
+      - POSTGRES_PORT=5432
+      - POSTGRES_USER=${DB_USER:-planer_user}
+      - POSTGRES_PASSWORD=${DB_PASSWORD:?DB_PASSWORD must be set}
+      - POSTGRES_DB=${DB_NAME:-schulplaner_db}
+      # Security: In internal Docker networks 'disable' is acceptable (isolated).
+      # For external DBs set to 'require' or 'verify-full'.
+      - DB_SSL_MODE=${DB_SSLMODE:-disable}
+
+      # App directories
+      - UPLOAD_DIR=/app/uploads
+      - STATIC_DIR=/app/dist
+      - TZ=${TZ:-Europe/Berlin}
+
+      # IMAP Config
+      - IMAP_HOST=${IMAP_HOST}
+      - IMAP_PORT=${IMAP_PORT}
+      - MAIL_DOMAIN=${MAIL_DOMAIN}
+      - ADMIN_EMAILS=${ADMIN_EMAILS}
+
+      # SMTP Config
+      - SMTP_HOST=${SMTP_HOST}
+      - SMTP_PORT=${SMTP_PORT}
+      - SMTP_USER=${SMTP_USER}
+      - SMTP_PASS=${SMTP_PASS}
+      - SMTP_FROM=${SMTP_FROM}
+      - SMTP_SKIP_VERIFY=${SMTP_SKIP_VERIFY:-false}
+
+    networks:
+      - default          # Internes Netz für DB-Verbindung
+      - caddy_global_net # Externes Netz: Caddy erreicht diesen Container
+
+    healthcheck:
+      test: [ "CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8080/api/health" ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+    # Resource limits (erhöht für 150+ Nutzer mit je einer Live-Verbindung)
+    deploy:
+      resources:
+        limits:
+          cpus: '2.0'
+          memory: 1024M
+        reservations:
+          cpus: '0.5'
+          memory: 256M
+
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+# =============================================================================
+# Volumes - Persistent Data Storage
+# =============================================================================
+volumes:
+  pg_data:
+    driver: local
+    name: school-calendar-pgdata
+  app_uploads:
+    driver: local
+    name: school-calendar-uploads
+
+# =============================================================================
+# Netzwerke
+# =============================================================================
+networks:
+  default: {}  # Internes Netz (schul-orga_default): DB <-> App
+  caddy_global_net:
+    external: true  # Existiert serverübergreifend: Caddy <-> App

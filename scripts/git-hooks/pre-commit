@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Schnelle Prüfungen vor jedem Commit (rund zehn Sekunden). Eingerichtet mit
+# ./scripts/install-hooks.sh. Die langsamen Prüfungen laufen vor dem Push (pre-push).
+set -uo pipefail
+cd "$(git rev-parse --show-toplevel)" || exit 1
+
+schritt() {
+  echo "▸ $1"
+  shift
+  if ! "$@"; then
+    echo "✗ Commit abgebrochen: $*"
+    exit 1
+  fi
+}
+
+schritt "gofmt (Backend)" ./scripts/gofmt-gate.sh
+schritt "ESLint mit Komplexitäts-Ratsche (Frontend)" pnpm --dir frontend --silent lint
+schritt "svelte-check (Frontend-Typen)" pnpm --dir frontend --silent check
+echo "✓ pre-commit bestanden."

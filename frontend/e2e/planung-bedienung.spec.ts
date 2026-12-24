@@ -1,0 +1,91 @@
+// Das Cockpit ohne Maus (docs/ERLEDIGT.md, Schritt 5). Früher teilte nur das Ziehen jede Lehrkraft
+// zu: Mit Tastatur und Finger ging es nicht, und am Handy verdeckte die Lehrkräfte-Leiste die Matrix.
+import { expect, test } from '@playwright/test';
+import { abfrageLaeuft, fachHinzufuegen, handy, kollegium, person } from './hilfen';
+
+const ZELLE = 'Kunst, 5f1';
+
+test('Mit der Tastatur: Pfeile wandern durch die Matrix, das Menü teilt zu und entfernt', async ({ browser }) => {
+    await kollegium(browser, 'igel', 'hase');
+    const igel = await person(browser, 'igel');
+    const leitung = await person(browser, 'admin');
+    await abfrageLaeuft(leitung);
+    await fachHinzufuegen(igel, 'Kunst', ZELLE);
+    await igel.getByRole('button', { name: `${ZELLE}: Wunsch eintragen` }).press('Enter');
+    await expect(igel.getByRole('menuitemradio', { name: 'Sehr gern' })).toBeFocused();
+    await igel.keyboard.press('ArrowDown');
+    await igel.keyboard.press('Enter');
+    await expect(igel.getByRole('cell', { name: ZELLE, exact: true }).getByRole('listitem', { name: 'IGE, Wunsch Gern' })).toBeVisible();
+
+    await leitung.goto('/dashboard/planung?ansicht=cockpit');
+    await leitung.getByLabel('Zweig', { exact: true }).selectOption('Förderstufe');
+    const knopf = leitung.getByRole('button', { name: `${ZELLE}: zuteilen` });
+    const zelle = leitung.getByRole('cell', { name: ZELLE, exact: true });
+    // Tab hält einmal in der Matrix, die Pfeile gehen weiter.
+    await expect(leitung.locator('td button[data-zelle][tabindex="0"]')).toHaveCount(1);
+    await knopf.focus();
+    await leitung.keyboard.press('ArrowDown');
+    await expect(knopf).not.toBeFocused();
+    await leitung.keyboard.press('ArrowUp');
+    await expect(knopf).toBeFocused();
+
+    await leitung.keyboard.press('Enter');
+    await expect(leitung.getByRole('menuitem', { name: 'IGE zuteilen (Gern)' })).toBeFocused();
+    await leitung.keyboard.press('Escape');
+    await expect(knopf).toBeFocused();
+    await leitung.keyboard.press('Enter');
+    await expect(leitung.getByRole('menuitem', { name: 'IGE zuteilen (Gern)' })).toBeFocused();
+    await leitung.keyboard.press('ArrowDown');
+    await expect(leitung.getByRole('menuitem', { name: 'Andere Lehrkraft zuteilen …' })).toBeFocused();
+    await leitung.keyboard.press('Enter');
+    const blatt = leitung.getByRole('dialog', { name: 'Lehrkraft zuteilen' });
+    await expect(blatt).toContainText(ZELLE);
+    // Wer sich die Zelle wünscht, steht oben.
+    await expect(blatt.getByRole('listitem').first()).toContainText('IGE');
+    await blatt.getByRole('searchbox', { name: 'Lehrkraft suchen' }).fill('has');
+    await expect(blatt.getByRole('listitem')).toHaveCount(1);
+    await blatt.getByRole('listitem').getByRole('button').press('Enter');
+    await expect(blatt).toHaveCount(0);
+    const chip = zelle.getByRole('listitem', { name: 'HAS, zugeteilt' });
+    await expect(chip).toBeVisible();
+    await expect(knopf).toBeFocused();
+
+    await leitung.keyboard.press('Enter');
+    // Erst das offene Menü, dann die Taste: Der Fokus springt beim Öffnen auf den ersten Eintrag.
+    await expect(leitung.getByRole('menuitem', { name: 'IGE zuteilen (Gern)' })).toBeFocused();
+    await leitung.getByRole('menuitem', { name: 'Zuteilung von HAS entfernen' }).press('Enter');
+    await expect(chip).toHaveCount(0);
+});
+
+test('Am Handy: erst die Matrix, die Lehrkräfte als Blatt, zuteilen mit dem Finger', async ({ browser }) => {
+    await kollegium(browser, 'dachs');
+    const leitung = await handy(browser, 'admin');
+    await abfrageLaeuft(leitung);
+    await leitung.goto('/dashboard/planung?ansicht=cockpit');
+    await leitung.getByLabel('Zweig', { exact: true }).selectOption('Förderstufe');
+    const zelle = leitung.getByRole('cell', { name: 'Musik, 5f1', exact: true });
+    await expect(zelle).toBeVisible();
+    await expect(leitung.getByRole('list', { name: 'Lehrkräfte' })).toHaveCount(0);
+
+    await leitung.getByRole('button', { name: 'Mehr Aktionen' }).tap();
+    await leitung.getByRole('menuitem', { name: 'Lehrkräfte einblenden' }).tap();
+    const lehrkraefte = leitung.getByRole('dialog', { name: 'Lehrkräfte' });
+    await lehrkraefte.getByRole('listitem', { name: /^DAC,/ }).tap();
+    await expect(lehrkraefte).toHaveCount(0);
+    const dossier = leitung.getByRole('complementary', { name: /DAC/ });
+    await expect(dossier).toBeInViewport();
+    await dossier.getByRole('button', { name: 'Dossier schließen' }).tap();
+
+    await zelle.tap();
+    await leitung.getByRole('menuitem', { name: 'Andere Lehrkraft zuteilen …' }).tap();
+    await leitung.getByRole('dialog', { name: 'Lehrkraft zuteilen' }).getByRole('listitem', { name: /^DAC,/ }).tap();
+    const chip = zelle.getByRole('listitem', { name: 'DAC, zugeteilt' });
+    await expect(chip).toBeVisible();
+    // Auch auf dem Kürzel gilt der Tipp der Zelle; das kleine ✕ träfe kein Finger.
+    await expect(chip.getByRole('button')).toHaveCount(0);
+    const auf = (await chip.boundingBox())!;
+    await leitung.touchscreen.tap(auf.x + auf.width / 2, auf.y + auf.height / 2);
+    await expect(leitung.getByRole('menuitem', { name: 'Dossier von DAC' })).toBeVisible();
+    await leitung.getByRole('menuitem', { name: 'Zuteilung von DAC entfernen' }).tap();
+    await expect(chip).toHaveCount(0);
+});
