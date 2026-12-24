@@ -24,7 +24,7 @@
     const rolleSetzen = (adresse: string, rolle: string, meldung: string) => daten.aendern(() => einstellungenApi.setzeRolle(adresse, rolle), meldung);
 
     async function entfernen(adresse: string) {
-        const frage = { titel: `Rechte für ${adresse} entfernen?`, text: "Die Person kann danach nur noch, was eine Lehrkraft kann.", bestaetigen: "Entfernen" };
+        const frage = { titel: `Rechte für ${adresse} entfernen?`, text: "Die Person kann danach nur noch, was eine Lehrkraft kann. Steht sie nicht unter Lehrkräfte, kann sie sich nicht mehr anmelden.", bestaetigen: "Entfernen" };
         if (await bestaetigen(frage)) await rolleSetzen(adresse, ROLES.TEACHER, `${adresse} hat keine Sonderrechte mehr.`);
     }
 

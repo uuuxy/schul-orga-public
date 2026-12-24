@@ -49,7 +49,8 @@ nach Art. 30 Abs. 1 lit. a DSGVO]
 | `deleted_at` | Seit wann sie nicht mehr zum Kollegium gehört |
 
 Eingetragen wird das Kollegium unter Einstellungen → Lehrkräfte, von Hand oder aus einer
-Liste. Die Anmeldung allein trägt niemanden ein.
+Liste. Die Anmeldung trägt niemanden ein: Wer weder im Kollegium steht noch eine Rolle
+oder Abteilung hat, wird trotz richtigem Passwort abgewiesen.
 
 > Keine sensiblen Kategorien nach Art. 9 DSGVO (keine Gesundheits-,
 > Religions- oder politischen Daten).

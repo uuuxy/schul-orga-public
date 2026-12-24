@@ -126,6 +126,7 @@ Zuerst ins Protokoll sehen: `docker logs --tail 100 school-calendar-app`. Fehler
 | „Die Datenbank antwortet nicht“ | `docker logs --tail 50 school-calendar-db`. Nach geändertem Passwort: Abschnitt 6. |
 | Niemand kann sich anmelden | `IMAP_HOST`, `IMAP_PORT` und `MAIL_DOMAIN` in `.env.prod`; der Mailserver muss vom Server aus erreichbar sein. |
 | Eine Person kann sich nicht anmelden | Name oder Passwort des Schulkontos. Nach 15 Versuchen in einer Minute hilft eine Minute Warten. |
+| „… noch nicht eingetragen“ bei der Anmeldung | Einstellungen → Lehrkräfte: die Person mit ihrer Schuladresse eintragen. Auch eine Rolle oder eine Abteilung genügt. |
 | Angemeldet, aber „Planung“ und „Einstellungen“ fehlen | Beides ist der Administration vorbehalten: Einstellungen → Rollen oder `ADMIN_EMAILS`. |
 | Jemand fehlt in der Planung oder hat kein Kürzel | Einstellungen → Lehrkräfte. Nur wer dort steht, gehört zum Kollegium. |
 | Mails kommen nicht an | Das Protokoll nennt den Grund. Der Server versucht es mehr als einen Tag lang weiter. |

@@ -41,6 +41,11 @@ func (m *KollegiumMock) GetLehrkraftNachKuerzel(_ context.Context, kuerzel strin
 	return m.finde(func(l domain.Lehrkraft) bool { return l.Kuerzel == kuerzel })
 }
 
+func (m *KollegiumMock) HatZugang(ctx context.Context, email string) (bool, error) {
+	_, err := m.GetLehrkraft(ctx, email)
+	return err == nil, m.Fehler
+}
+
 func (m *KollegiumMock) SaveLehrkraft(_ context.Context, l domain.Lehrkraft) error {
 	if m.Fehler == nil {
 		m.Lehrkraefte = append(m.Lehrkraefte, l)

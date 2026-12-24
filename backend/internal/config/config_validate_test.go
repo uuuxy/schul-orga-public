@@ -12,19 +12,21 @@ func TestStartNurMitAnmeldung(t *testing.T) {
 		t.Setenv(name, wert)
 	}
 	for _, f := range []struct {
-		env, ohneAnmeldung, domain string
-		startet                    bool
+		env, ohneAnmeldung, domain, admins string
+		startet                            bool
 	}{
-		{"development", "true", "", true},
-		{"development", "", "", false}, // ohne MAIL_DOMAIN kann sich niemand anmelden
-		{"development", "", "schule.test", true},
-		{"production", "", "schule.test", true},
-		{"production", "true", "schule.test", false},
-		{"prod", "true", "schule.test", false},
+		{"development", "true", "", "", true},
+		{"development", "", "", "chef@schule.test", false}, // ohne MAIL_DOMAIN kann sich niemand anmelden
+		{"development", "", "schule.test", "chef@schule.test", true},
+		{"production", "", "schule.test", "chef@schule.test", true},
+		{"production", "", "schule.test", " , ", false}, // eingetragen ist noch niemand, also käme niemand hinein
+		{"production", "true", "schule.test", "chef@schule.test", false},
+		{"prod", "true", "schule.test", "chef@schule.test", false},
 	} {
 		t.Setenv("ENV", f.env)
 		t.Setenv("DISABLE_AUTH", f.ohneAnmeldung)
 		t.Setenv("MAIL_DOMAIN", f.domain)
+		t.Setenv("ADMIN_EMAILS", f.admins)
 		cfg, err := LoadConfig()
 		if err == nil {
 			err = cfg.Validate()

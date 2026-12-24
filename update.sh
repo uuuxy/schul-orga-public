@@ -142,6 +142,13 @@ if [ -d "${PROJEKT_DIR}/.git" ]; then
     log_info "Führe git pull aus..."
     if ! git pull; then
         log_error "git pull ist fehlgeschlagen. Es hat sich nichts geändert, die Anwendung läuft weiter."
+        # Meist hat jemand hier auf dem Server eine Datei geändert, die auch das Update ändert (24.12.2026).
+        GEAENDERT="$(git diff --name-only HEAD | paste -sd ' ' -)"
+        if [ -n "${GEAENDERT}" ]; then
+            log_error "Auf diesem Server von Hand geändert: ${GEAENDERT}"
+            log_error "Beiseitelegen und noch einmal (zurückholen ginge mit git stash pop):"
+            log_error "  git stash && ./update.sh"
+        fi
         exit 1
     fi
     log_ok "Code aktualisiert."

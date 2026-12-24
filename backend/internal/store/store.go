@@ -107,6 +107,7 @@ type KollegiumRepo interface {
 	GetLehrkraefte(ctx context.Context) ([]domain.Lehrkraft, error)
 	GetLehrkraft(ctx context.Context, email string) (domain.Lehrkraft, error)
 	GetLehrkraftNachKuerzel(ctx context.Context, kuerzel string) (domain.Lehrkraft, error)
+	HatZugang(ctx context.Context, email string) (bool, error)
 	SaveLehrkraft(ctx context.Context, l domain.Lehrkraft) error
 	DeleteLehrkraft(ctx context.Context, id int) error
 	LehrkraefteAbgleichen(ctx context.Context, liste []domain.Lehrkraft) (domain.Kollegiumsabgleich, error)

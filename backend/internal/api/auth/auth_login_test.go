@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"schul-orga/backend/internal/config"
+	"schul-orga/backend/internal/domain"
 	"schul-orga/backend/internal/store"
 )
 
@@ -47,6 +49,36 @@ func TestAnmeldungOhneMailserver(t *testing.T) {
 		h.IMAPLogin(w, httptest.NewRequest(http.MethodPost, "/x", strings.NewReader(`{"username":"`+name+`","password":"geheim"}`)))
 		if w.Code != f.code || !strings.Contains(w.Body.String(), f.text) || len(w.Result().Cookies()) != 0 {
 			t.Errorf("%s: %d %s, erwartet %d mit „%s“ und ohne Cookies", name, w.Code, w.Body, f.code, f.text)
+		}
+	}
+}
+
+// Das Passwort stimmt schon. Hinein kommt trotzdem nur, wer eingetragen ist: Ein Postfach an der
+// Schule haben vielleicht auch Schülerinnen und Schüler.
+func TestAnmeldungNurFuerEingetragene(t *testing.T) {
+	for _, f := range []struct {
+		name, email string
+		fehler      error
+		code        int
+		text        string
+	}{
+		{"Kollegium", "weber@schule.test", nil, http.StatusOK, ""},
+		{"nicht eingetragen", "lena.schmidt@schule.test", nil, http.StatusForbidden, "noch nicht eingetragen"},
+		{"Datenbank weg", "weber@schule.test", errors.New("weg"), http.StatusInternalServerError, "konnte nicht gespeichert"},
+	} {
+		sitzungen := 0
+		m := &store.MockStore{SaveSessionFunc: func(context.Context, string, string, string, time.Time) error {
+			sitzungen++
+			return nil
+		}}
+		m.Lehrkraefte, m.Fehler = []domain.Lehrkraft{{Email: "weber@schule.test"}}, f.fehler
+		cfg := &config.Config{}
+		cfg.Security.SessionTTL = time.Hour
+		w := httptest.NewRecorder()
+		NewHandler(m, cfg).einlassen(w, httptest.NewRequest(http.MethodPost, "/x", nil), f.email)
+		drin := f.code == http.StatusOK
+		if w.Code != f.code || !strings.Contains(w.Body.String(), f.text) || (sitzungen == 1) != drin || (len(w.Result().Cookies()) == 2) != drin {
+			t.Errorf("%s: %d %s, %d Sitzungen, erwartet %d mit „%s“", f.name, w.Code, w.Body, sitzungen, f.code, f.text)
 		}
 	}
 }

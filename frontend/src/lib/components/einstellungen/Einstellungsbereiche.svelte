@@ -22,7 +22,7 @@
     const daten = new Einstellungen();
 
     const bereiche = [
-        { id: "lehrer", label: "Lehrkräfte", beschreibung: "Wer hier steht, kann Einsatzwünsche eintragen und kommt in der Planung vor.", icon: "school" },
+        { id: "lehrer", label: "Lehrkräfte", beschreibung: "Wer hier steht, kann sich anmelden, Einsatzwünsche eintragen und kommt in der Planung vor.", icon: "school" },
         { id: "rollen", label: "Rollen & Rechte", beschreibung: "Mitarbeiter sehen und entscheiden alle Anträge. Administratoren planen außerdem den Unterricht und verwalten die Einstellungen.", icon: "shield_person" },
         { id: "abteilungen", label: "Abteilungen", beschreibung: "Wer für einen Zweig oder eine Stelle antwortet, und wer die Person vertritt.", icon: "account_tree" },
         { id: "kategorien", label: "Kategorien", beschreibung: "Die Farbe gilt im Kalender. Schultermine kommen in den Kalender-Export und unter „Termine nach Zweig“. Die Stellen werden bei jedem Antrag der Kategorie angefragt.", icon: "category" },

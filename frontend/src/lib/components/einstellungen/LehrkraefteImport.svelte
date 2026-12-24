@@ -61,7 +61,7 @@
 
 <Dialog
     titel="Lehrkräfte importieren"
-    text="CSV, XLSX oder VCF (Export aus Roundcube) mit den Spalten Kürzel und E-Mail, auf Wunsch auch Vorname und Nachname. Die Liste ersetzt das Kollegium: Wer darin fehlt, wird entfernt."
+    text="CSV, XLSX oder VCF (Export aus Roundcube) mit den Spalten Kürzel und E-Mail, auf Wunsch auch Vorname und Nachname. Die Liste ersetzt das Kollegium: Wer darin fehlt, wird entfernt und kann sich nicht mehr anmelden."
     {onclose}
     breit
 >

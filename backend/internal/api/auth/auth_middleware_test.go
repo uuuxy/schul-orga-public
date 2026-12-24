@@ -56,13 +56,21 @@ func TestCSRFProtection(t *testing.T) {
 	}
 }
 
-// Wer das Programm benutzt, bleibt angemeldet: Ist die halbe Zeit um, beginnt sie von vorn.
+// Wer das Programm benutzt, bleibt angemeldet: Ist die halbe Zeit um, beginnt sie von vorn, solange
+// die Person eingetragen ist.
 func TestAuthMiddleware_Verlaengert(t *testing.T) {
 	cfg := &config.Config{}
 	cfg.Security.SessionTTL = 24 * time.Hour
-	for rest, soll := range map[time.Duration]bool{20 * time.Hour: false, 5 * time.Minute: true} {
+	kollegium := []domain.Lehrkraft{{Email: "lk@schule.test"}}
+	for _, f := range []struct {
+		rest      time.Duration
+		kollegium []domain.Lehrkraft
+		soll      bool
+	}{{20 * time.Hour, kollegium, false}, {5 * time.Minute, kollegium, true}, {5 * time.Minute, nil, false}} {
+		rest, soll := f.rest, f.soll
 		var bis time.Time
 		m := &store.MockStore{GetSessionFunc: sitzungBis(time.Now().Add(rest))}
+		m.Lehrkraefte = f.kollegium
 		m.ExtendSessionFunc = func(_ context.Context, token string, ablauf time.Time) error {
 			bis = ablauf
 			return nil

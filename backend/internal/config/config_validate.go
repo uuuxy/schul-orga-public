@@ -28,9 +28,8 @@ func (c *Config) Validate() error {
 		return fmt.Errorf("CRITICAL SECURITY RISK: SMTP_SKIP_VERIFY is set to true in production environment. Magic-Link mails would be exposed to MITM. Refusing to start.")
 	}
 
-	// Ohne den Mailserver der Schule kann sich niemand anmelden.
-	if !c.Security.DisableAuth && (c.Email.IMAPHost == "" || c.Email.IMAPPort == "" || c.Email.MailDomain == "") {
-		return fmt.Errorf("IMAP configuration missing (IMAP_HOST, IMAP_PORT, MAIL_DOMAIN required when auth is enabled)")
+	if err := c.validateAnmeldung(); err != nil {
+		return err
 	}
 
 	// Im Docker-Netz („db“) und auf demselben Rechner führt die Leitung zur Datenbank nicht nach draußen.
@@ -39,5 +38,20 @@ func (c *Config) Validate() error {
 		slog.Warn("Die Verbindung zur Datenbank geht unverschlüsselt über das Netz, bitte DB_SSL_MODE setzen", "host", c.DB.Host)
 	}
 
+	return nil
+}
+
+// validateAnmeldung: Ohne den Mailserver der Schule kann sich niemand anmelden, ohne ADMIN_EMAILS auch
+// nicht. Hinein darf nur, wer eingetragen ist: Diese Adressen kommen als Erste und tragen die anderen ein.
+func (c *Config) validateAnmeldung() error {
+	if c.Security.DisableAuth {
+		return nil
+	}
+	if c.Email.IMAPHost == "" || c.Email.IMAPPort == "" || c.Email.MailDomain == "" {
+		return fmt.Errorf("IMAP configuration missing (IMAP_HOST, IMAP_PORT, MAIL_DOMAIN required when auth is enabled)")
+	}
+	if len(c.Email.AdminEmails) == 0 {
+		return fmt.Errorf("ADMIN_EMAILS missing (required when auth is enabled: only registered people can sign in)")
+	}
 	return nil
 }

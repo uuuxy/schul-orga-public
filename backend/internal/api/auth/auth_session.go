@@ -56,12 +56,16 @@ func (h *Handler) sitzung(r *http.Request) (domain.Sitzung, error) {
 }
 
 // verlaengern: Wer das Programm benutzt, bleibt angemeldet. Ist die halbe Zeit um, beginnt sie von
-// vorn; so läuft eine Sitzung nur ab, wenn niemand sie benutzt, nie mitten in einem Antrag.
+// vorn; so läuft eine Sitzung nur ab, wenn niemand sie benutzt, nie mitten in einem Antrag. Wer nicht
+// mehr eingetragen ist, wird nicht verlängert und ist spätestens nach ihrer Dauer draußen.
 func (h *Handler) verlaengern(w http.ResponseWriter, r *http.Request, s domain.Sitzung) {
 	dauer := h.config.Security.SessionTTL
 	token, err := r.Cookie("session")
 	csrf, fehlt := r.Cookie("csrf_token")
 	if err != nil || fehlt != nil || time.Until(s.Ablauf) > dauer/2 {
+		return
+	}
+	if eingetragen, err := h.hatZugang(r.Context(), s.Adresse); err != nil || !eingetragen {
 		return
 	}
 	if err := h.store.ExtendSession(r.Context(), token.Value, time.Now().Add(dauer)); err != nil {

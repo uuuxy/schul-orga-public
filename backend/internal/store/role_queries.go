@@ -1,6 +1,6 @@
 // role_queries.go – Datenbankabfragen für Benutzerrollen.
 //
-// Verwaltet, wer welche Rolle hat (Admin, Mitarbeiter, Lehrkraft).
+// Verwaltet, wer welche Rolle hat (Admin, Mitarbeiter, Lehrkraft) und wer sich anmelden darf.
 package store
 
 import (
@@ -32,6 +32,21 @@ func (s *Store) SyncAdmins(ctx context.Context, adminEmails []string) error {
 		return fmt.Errorf("SyncAdmins failed: %w", err)
 	}
 	return nil
+}
+
+// HatZugang: Anmelden darf sich das Kollegium, wer für eine Abteilung oder Stelle antwortet, auch in
+// Vertretung, und wer Anträge bearbeitet oder verwaltet.
+func (s *Store) HatZugang(ctx context.Context, email string) (ja bool, err error) {
+	err = s.db.QueryRowContext(ctx, `
+		SELECT $1 <> '' AND ( -- Abteilungen ohne Person haben eine leere Adresse
+		    EXISTS (SELECT 1 FROM users WHERE deleted_at IS NULL AND LOWER(email) = LOWER($1))
+		    OR EXISTS (SELECT 1 FROM user_roles WHERE LOWER(email) = LOWER($1) AND role IN ($2, $3))
+		    OR EXISTS (SELECT 1 FROM departments WHERE LOWER($1) IN (LOWER(manager_email), LOWER(vertretung_email))))`,
+		email, domain.RoleAdmin, domain.RoleStaff).Scan(&ja)
+	if err != nil {
+		return false, fmt.Errorf("HatZugang: %w", err)
+	}
+	return ja, nil
 }
 
 // GetAllRoles liefert zu jeder Adresse mit einer Rolle diese Rolle.

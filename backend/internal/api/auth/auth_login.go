@@ -34,13 +34,35 @@ func (h *Handler) IMAPLogin(w http.ResponseWriter, r *http.Request) {
 		common.RespondError(w, http.StatusUnauthorized, "Anmeldung fehlgeschlagen. Bitte prüfen Sie Benutzername und Passwort.")
 		return
 	}
-	email = strings.ToLower(email) // „Weber“ und „weber“ sind eine Person
-	if err := h.sitzungBeginnen(w, r, email); err != nil {
+	h.einlassen(w, r, strings.ToLower(email)) // „Weber“ und „weber“ sind eine Person
+}
+
+// einlassen beginnt die Sitzung. Ein Postfach der Schule allein genügt nicht, das haben vielleicht
+// auch Schülerinnen und Schüler: Hinein darf, wer in Schul-Orga eingetragen ist.
+func (h *Handler) einlassen(w http.ResponseWriter, r *http.Request, email string) {
+	eingetragen, err := h.hatZugang(r.Context(), email)
+	if err == nil && !eingetragen {
+		slog.Warn("Anmeldung abgelehnt, nicht eingetragen", "email", email)
+		common.RespondError(w, http.StatusForbidden, "Ihr Passwort stimmt, aber Sie sind in Schul-Orga noch nicht eingetragen. Bitte wenden Sie sich an die Schulleitung.")
+		return
+	}
+	if err == nil {
+		err = h.sitzungBeginnen(w, r, email)
+	}
+	if err != nil {
 		common.Gescheitert(w, err, "Die Anmeldung konnte nicht gespeichert werden.")
 		return
 	}
 	slog.Info("Angemeldet", "email", email)
 	common.Erledigt(w)
+}
+
+// hatZugang: In der Entwicklung und in den Tests (DISABLE_AUTH) darf jeder Name hinein.
+func (h *Handler) hatZugang(ctx context.Context, email string) (bool, error) {
+	if h.config.Security.DisableAuth {
+		return true, nil
+	}
+	return h.store.HatZugang(ctx, email)
 }
 
 // versucheJeAdresse: so viele Konten dürfen sich in einer Minute von einer Adresse aus anmelden, mal

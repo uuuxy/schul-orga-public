@@ -19,7 +19,7 @@ Dieses Dokument beschreibt das Sicherheitsmodell der Schul-Orga Anwendung.
 | ------- | -------------- | --------- |
 | `admin` | Vollzugriff auf alle Funktionen | Env-Variable `ADMIN_EMAILS` |
 | `staff` | Zugriff auf Dashboard, Anträge bearbeiten | Manuell via Admin-UI |
-| `teacher` | Kann Anträge erstellen, eigene verfolgen | Auto (IMAP-Login) |
+| `teacher` | Kann Anträge erstellen, eigene verfolgen | Eintrag unter Einstellungen → Lehrkräfte |
 
 ### 1.2 Rollenmatrix (Wer darf was?)
 
@@ -50,6 +50,12 @@ Dieses Dokument beschreibt das Sicherheitsmodell der Schul-Orga Anwendung.
 | IMAP-Login | Alle Benutzer | E-Mail + Passwort gegen Schul-IMAP-Server |
 | Admin-Login | Nur Admins | Via IMAP (Rolle via `ADMIN_EMAILS`) |
 
+Ein Postfach der Schule allein genügt nicht, das haben vielleicht auch
+Schülerinnen und Schüler. Stimmt das Passwort, muss die Adresse im Kollegium
+stehen, für eine Abteilung oder Stelle antworten (auch in Vertretung) oder die
+Rolle `admin` oder `staff` haben (`Store.HatZugang`). Sonst antwortet der Server
+mit 403 und beginnt keine Sitzung.
+
 > [!CAUTION]
 > **DISABLE_AUTH**: Die Anwendung verfügt über einen Entwicklungs-Schalter
 > `DISABLE_AUTH`. Wenn dieser gesetzt ist, werden IMAP-Checks übersprungen und
@@ -72,7 +78,8 @@ sequenceDiagram
 - CSRF-Token ist an Session gebunden
 - Cookies: `HttpOnly`, `Secure`, `SameSite=Lax`
 - Ablauf 24 Stunden nach der letzten Benutzung (`SESSION_TTL`): Ist die halbe
-  Zeit um, beginnt sie von vorn (`auth_session.go`)
+  Zeit um, beginnt sie von vorn (`auth_session.go`), solange die Person
+  eingetragen ist
 
 ### 2.3 Validierung bei jedem Request
 

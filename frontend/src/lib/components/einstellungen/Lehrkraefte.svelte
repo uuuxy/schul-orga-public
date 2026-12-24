@@ -29,7 +29,7 @@
     async function entfernen(l: Lehrkraft): Promise<void> {
         const ja = await bestaetigen({
             titel: `${[l.kuerzel, lehrkraftName(l)].filter(Boolean).join(", ")} entfernen?`,
-            text: "Wünsche und Zuteilungen fallen aus der Planung. Innerhalb eines Jahres mit derselben Adresse wieder eingetragen, ist alles wieder da.",
+            text: "Anmelden geht dann nur noch mit einer Rolle oder Abteilung. Wünsche und Zuteilungen fallen aus der Planung. Innerhalb eines Jahres mit derselben Adresse wieder eingetragen, ist alles wieder da.",
             bestaetigen: "Entfernen",
         });
         if (ja && (await daten.aendern(() => einstellungenApi.entferneLehrkraft(l.id), `${l.kuerzel} entfernt.`))) schliessen();

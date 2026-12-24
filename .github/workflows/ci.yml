@@ -1,9 +1,14 @@
+# GitHub prüft die öffentliche Fassung, dort kostet es nichts. Am eigenen Rechner prüfen die Hooks
+# dasselbe vor jedem Push (scripts/install-hooks.sh).
 name: CI
 on:
   push:
     branches: [main, master]
   pull_request:
     branches: [main, master]
+
+permissions:
+  contents: read
 
 jobs:
   # ============================================
@@ -184,38 +189,20 @@ jobs:
           retention-days: 7
 
   # ============================================
-  # DOCKER: Build & Push to GitHub Packages
+  # DOCKER: Lässt sich das Abbild bauen, wie update.sh es auf dem Server tut?
   # ============================================
   docker:
-    name: Docker Build & Push
+    name: Docker Build
     runs-on: ubuntu-latest
     needs: [frontend, backend, e2e, config-validation]
     if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
-    
-    # WICHTIG: Diese Berechtigungen sind nötig, um Pakete hochzuladen
-    permissions:
-      contents: read
-      packages: write
 
     steps:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Log in to the Container registry
-        uses: docker/login-action@v4
-        with:
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-          registry: ghcr.io
-
-      - name: Build and push Docker image
+      - name: Build Docker image
         uses: docker/build-push-action@v7
         with:
           context: .
-          # Hochgeladen wird nur aus dem privaten Repository. Im öffentlichen zeigt der Schritt,
-          # dass sich das Abbild bauen lässt.
-          push: ${{ github.event.repository.private }}
-          # Hier werden zwei Tags erstellt: einmal "latest" und einmal der Hash
-          tags: |
-            ghcr.io/${{ github.repository }}:latest
-            ghcr.io/${{ github.repository }}:${{ github.sha }}
+          push: false
