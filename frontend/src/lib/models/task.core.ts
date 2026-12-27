@@ -15,6 +15,8 @@ export interface CreateTaskPayload {
     attachments?: { id: number }[];
     /** Beim Einreichen: dieselbe Nummer bei jedem Versuch (antragSenden). */
     einreichung?: string;
+    /** Beim Bearbeiten: die Fassung, mit der das Formular begann. */
+    fassung?: number;
     schedule_matched?: boolean;
     compliance_verified?: boolean;
 }

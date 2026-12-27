@@ -16,6 +16,7 @@ import { API_BASE } from './client';
 const ARTEN = [
     'antraege',
     'antrag_geaendert',
+    'planungsstand',
     'klassen',
     'zuteilungen',
     'wunsch',
@@ -32,6 +33,7 @@ const LAENGSTER_ABSTAND_MS = 30_000;
 /** So lange darf sie weg sein, bevor ein Hinweis erscheint; meist ist sie vorher wieder da. */
 const HINWEIS_NACH_MS = 8000;
 const SAMMELN_MS = 300;
+const SPAETESTENS_MS = 2000;
 
 class LiveVerbindung {
     /** Steht die Verbindung länger nicht, sagt es die Leiste unten (Verbindungsleiste). */
@@ -116,18 +118,38 @@ export const live = new LiveVerbindung();
 
 /**
  * Lädt neu, sobald eines dieser Ereignisse kommt, und nach jeder Unterbrechung. Kommen mehrere
- * kurz hintereinander, etwa nach einer Sammelaktion, lädt es einmal. Gibt die Abmeldung zurück.
+ * kurz hintereinander, etwa nach einer Sammelaktion, lädt es einmal; hört es gar nicht auf, weil
+ * gerade viele arbeiten, trotzdem alle paar Sekunden, eins nach dem anderen. Gibt die Abmeldung zurück.
  */
-export function neuLadenBei(arten: LiveArt | LiveArt[], laden: () => void): () => void {
+export function neuLadenBei(arten: LiveArt | LiveArt[], laden: () => unknown): () => void {
     const gesucht: string[] = [arten, 'wieder_da'].flat();
     let uhr: ReturnType<typeof setTimeout> | undefined;
+    let seit: number | null = null; // das erste Ereignis, das noch nicht geladen ist
+    let laedt = false;
+
+    const los = async (): Promise<void> => {
+        seit = null;
+        laedt = true;
+        try {
+            await laden();
+        } finally {
+            laedt = false;
+            planen();
+        }
+    };
+    function planen(): void {
+        if (laedt || seit === null) return;
+        clearTimeout(uhr);
+        uhr = setTimeout(los, Math.max(0, Math.min(SAMMELN_MS, seit + SPAETESTENS_MS - Date.now())));
+    }
     const abmelden = live.hoeren((art) => {
         if (!gesucht.includes(art)) return;
-        clearTimeout(uhr);
-        uhr = setTimeout(laden, SAMMELN_MS);
+        seit ??= Date.now();
+        planen();
     });
     return () => {
         clearTimeout(uhr);
+        seit = null;
         abmelden();
     };
 }

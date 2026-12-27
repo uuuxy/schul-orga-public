@@ -65,8 +65,8 @@ func formular() domain.Task {
 	spaeter := time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)
 	return domain.Task{Title: "Raumänderung: C303", Class: "7a", DueDate: &spaeter,
 		Details:     `{"room_new":"C303","room_old":"A101"}`,
-		Attachments: []domain.Attachment{{ID: 5}, {ID: 9}},
-		Category:    "Sonstiges", RequestorEmail: "fremd@schule.test", TeacherCode: "XX", Status: domain.StatusApproved}
+		Attachments: []domain.Attachment{{ID: 5}, {ID: 9}}, Fassung: 2,
+		Category: "Sonstiges", RequestorEmail: "fremd@schule.test", TeacherCode: "XX", Status: domain.StatusApproved}
 }
 
 func TestUpdateTask_LehrkraftAendertIhrenAntrag(t *testing.T) {
@@ -93,6 +93,9 @@ func TestUpdateTask_LehrkraftAendertIhrenAntrag(t *testing.T) {
 	}
 	if gespeichert.Category != "Raumänderung" || gespeichert.RequestorEmail != "lk@schule.test" || gespeichert.TeacherCode != "LK" || gespeichert.Status != domain.StatusPendingApproval {
 		t.Errorf("überschrieben: %q %q %q %q", gespeichert.Category, gespeichert.RequestorEmail, gespeichert.TeacherCode, gespeichert.Status)
+	}
+	if gespeichert.Fassung != 2 {
+		t.Errorf("Fassung %d, erwartet die aus dem Formular", gespeichert.Fassung)
 	}
 	if aenderung.Wer != "lk@schule.test" || aenderung.Text != "Titel, Termin, Angaben, 1 neuer Anhang, 1 Anhang entfernt" {
 		t.Errorf("Verlauf: %+v", aenderung)
@@ -169,6 +172,7 @@ func TestUpdateTask_Fehler(t *testing.T) {
 	}{
 		{"neuer Anhang ist nicht mehr da", domain.ErrAnhangFehlt, http.StatusConflict},
 		{"inzwischen entschieden", domain.ErrNotEditable, http.StatusConflict},
+		{"inzwischen geändert", domain.ErrInzwischenAnders, http.StatusConflict},
 		{"Datenbank", errors.New("weg"), http.StatusInternalServerError},
 	}
 	for _, f := range faelle {
@@ -229,10 +233,16 @@ func TestUpdateTask_AndereKlasseAndereZweigleitung(t *testing.T) {
 	}
 }
 
-// Das Formular bekommt Angaben, Bestätigungen und Anhänge, aber weder Notizen noch Beteiligte.
+// Das Formular bekommt Angaben, Bestätigungen, Anhänge und die wievielte Fassung es ist, aber weder
+// Notizen noch Beteiligte.
 func TestFormularLaden(t *testing.T) {
 	h, m := setupTestHandler()
-	m.GetTaskByIDFunc = gespeicherterAntrag(domain.StatusOpen)
+	laden := gespeicherterAntrag(domain.StatusOpen)
+	m.GetTaskByIDFunc = func(ctx context.Context, id int) (*domain.Task, error) {
+		a, err := laden(ctx, id)
+		a.Verlauf = []domain.Ereignis{{Art: domain.EreignisEingereicht}, {Art: domain.EreignisGeaendert}, {Art: domain.EreignisKommentar}, {Art: domain.EreignisGeaendert}}
+		return a, err
+	}
 	w := alsPerson(h, lehrkraftLK, http.MethodGet, nil)
 	if w.Code != http.StatusOK {
 		t.Fatalf("Status %d: %s", w.Code, w.Body.String())
@@ -241,7 +251,7 @@ func TestFormularLaden(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &antwort); err != nil {
 		t.Fatal(err)
 	}
-	if antwort["category"] != "Raumänderung" || !strings.Contains(antwort["details"].(string), "B202") || len(antwort["attachments"].([]any)) != 2 {
+	if antwort["category"] != "Raumänderung" || !strings.Contains(antwort["details"].(string), "B202") || len(antwort["attachments"].([]any)) != 2 || antwort["fassung"] != 2.0 {
 		t.Errorf("Formular unvollständig: %s", w.Body.String())
 	}
 	for _, feld := range []string{"internal_notes", "approvals", "verlauf"} {

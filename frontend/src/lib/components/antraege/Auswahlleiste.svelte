@@ -10,7 +10,8 @@
     import { taskService } from "#lib/api/taskService.ts";
     import { toastState } from "#lib/state/toastState.svelte.ts";
     import { TaskStatus } from "#lib/types/domain.ts";
-    import type { Recht } from "#lib/models/task.ts";
+    import type { Sammelantwort } from "#lib/models/api.gen.ts";
+    import type { Recht, Task } from "#lib/models/task.ts";
 
     let { ongeaendert }: { ongeaendert: () => void } = $props();
 
@@ -21,14 +22,18 @@
     const alleDuerfen = (recht: Recht) => liste.ausgewaehlte.every((a) => a.darf?.includes(recht));
     const antraege = (n: number) => (n === 1 ? "1 Antrag" : `${n} Anträge`);
 
-    async function ausfuehren(aktion: (ids: number[]) => Promise<unknown>, erfolg: string, sonst: string): Promise<void> {
-        const ids = liste.ausgewaehlte.map((a) => a.id);
+    /** Danach ist noch angekreuzt, was die Aktion nicht mitgenommen hat. */
+    async function ausfuehren(aktion: (gewaehlt: Task[]) => Promise<Sammelantwort>, erfolg: string, sonst: string): Promise<void> {
+        const gewaehlt = liste.ausgewaehlte;
         laeuft = true;
         try {
-            await aktion(ids);
+            const { anders } = await aktion(gewaehlt);
             entscheidung = null;
             liste.auswahl.clear();
-            toastState.addToast(`${antraege(ids.length)} ${erfolg}`, "success");
+            for (const id of anders) liste.auswahl.add(id);
+            const fertig = gewaehlt.length - anders.length;
+            const rest = anders.length ? `${antraege(anders.length)} nicht: Jemand anderes war schneller.` : "";
+            toastState.addToast([fertig && `${antraege(fertig)} ${erfolg}${rest ? "," : ""}`, rest].filter(Boolean).join(" "), rest ? "warning" : "success");
         } catch (e) {
             toastState.addToast(fehlertext(e, sonst), "error");
         } finally {
@@ -41,14 +46,14 @@
         const status = entscheidung;
         if (!status) return;
         void ausfuehren(
-            (ids) => taskService.updateStatusBulk(ids, status, begruendung || undefined),
+            (gewaehlt) => taskService.updateStatusBulk(gewaehlt, status, begruendung || undefined),
             status === TaskStatus.Approved ? "genehmigt" : "abgelehnt",
             "Die Entscheidung konnte nicht gespeichert werden.",
         );
     }
 
     const archivieren = () =>
-        ausfuehren((ids) => taskService.archiveBulk(ids), "archiviert", "Archivieren hat nicht geklappt.");
+        ausfuehren((gewaehlt) => taskService.archiveBulk(gewaehlt.map((a) => a.id)), "archiviert", "Archivieren hat nicht geklappt.");
 </script>
 
 <!-- Am Handy nur das Symbol, ab mittlerer Breite mit Wort. -->

@@ -10,8 +10,9 @@ export const anmerkungen = {
         await apiClient.post(`/tasks/${taskId}/kommentare`, { text })
     },
 
-    /** Die internen Notizen, nur für die Schulleitung. */
-    notizenSpeichern: async (taskId: number, notizen: string): Promise<void> => {
-        await apiClient.patch(`/tasks/${taskId}/notes`, { notes: notizen })
+    /** Die internen Notizen, nur für die Schulleitung. Steht dort nicht mehr, was vorher dastand, hat
+     *  inzwischen jemand anderes geschrieben: 409, statt es zu überschreiben. */
+    notizenSpeichern: async (taskId: number, vorher: string, notizen: string): Promise<void> => {
+        await apiClient.patch(`/tasks/${taskId}/notes`, { vorher, notes: notizen })
     },
 }

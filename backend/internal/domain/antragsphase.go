@@ -11,6 +11,12 @@ var VorDerEntscheidung = []TaskStatus{StatusOpen, StatusPendingApproval}
 // Entschieden: die Stände nach der Entscheidung der Schulleitung.
 var Entschieden = []TaskStatus{StatusApproved, StatusRejected}
 
+// GleichEntschieden: Beide Stände sagen über die Entscheidung dasselbe. Ob vor ihr noch eine Stelle
+// antworten muss, ist dabei gleich.
+func (s TaskStatus) GleichEntschieden(o TaskStatus) bool {
+	return s == o || !slices.Contains(Entschieden, s) && !slices.Contains(Entschieden, o)
+}
+
 // ZustimmungNoetig: die Stände einer Beteiligung, die zustimmen muss, ob sie schon geantwortet
 // hat oder nicht. Wer den Antrag nur zur Kenntnis bekommt (Notified), antwortet nicht.
 var ZustimmungNoetig = []TaskStatus{StatusPendingApproval, StatusApproved, StatusRejected}

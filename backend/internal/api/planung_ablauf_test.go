@@ -116,10 +116,13 @@ func TestVeroeffentlichen_MailNurAufWunsch(t *testing.T) {
 	if !strings.Contains(rr.Body.String(), `"gesendet":2`) || p.post["pfl@schule.test"][0] != "Ihr Unterricht im Schuljahr 26/27" {
 		t.Fatalf("%s, Post: %v", rr.Body, p.post)
 	}
-	p.store.VeroeffentlicheFunc = func(context.Context, string) error { return errors.New("Datenbank weg") }
-	p.post = map[string][2]string{}
-	if rr := schicke(p.h.HandleVeroeffentlichen, `{"school_year":"26/27","mail":true}`); rr.Code != http.StatusInternalServerError || len(p.post) != 0 {
-		t.Fatalf("gescheitert, aber %d Mails: %d", len(p.post), rr.Code)
+	// Gescheitert oder schon veröffentlicht, etwa aus einem zweiten Fenster: keine Mail.
+	for grund, code := range map[error]int{errors.New("Datenbank weg"): http.StatusInternalServerError, domain.ErrInzwischenAnders: http.StatusConflict} {
+		p.store.VeroeffentlicheFunc = func(context.Context, string) error { return grund }
+		p.post = map[string][2]string{}
+		if rr := schicke(p.h.HandleVeroeffentlichen, `{"school_year":"26/27","mail":true}`); rr.Code != code || len(p.post) != 0 {
+			t.Errorf("%v: %d %s, Post: %v", grund, rr.Code, rr.Body, p.post)
+		}
 	}
 }
 

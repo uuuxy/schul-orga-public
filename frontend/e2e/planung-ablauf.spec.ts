@@ -36,6 +36,11 @@ test('Ein Planungsjahr vom Anlegen der Klassen bis zur Veröffentlichung', async
     await expect(zeile(leitung, 'Klassen und Kurse')).toContainText('59 Klassen mit');
 
     // 2. Wünsche sammeln. Der Testmodus ist an: Die Abfrage läuft, aber niemand bekommt eine Mail.
+    // Ein zweites Fenster hat denselben Dialog offen, Anna die Startseite.
+    const zweites = await person(browser, 'admin');
+    await zweites.goto(`/dashboard/planung?jahr=${JAHR}`);
+    await zweites.getByRole('button', { name: 'Abfrage starten' }).click();
+    await anna.goto('/');
     await leitung.getByRole('button', { name: 'Abfrage starten' }).click();
     const start = leitung.getByRole('dialog', { name: `Einsatzwünsche ${JAHR} abfragen` });
     await expect(start.getByRole('switch', { name: 'Testmodus: keine E-Mails senden' })).toBeChecked();
@@ -43,10 +48,16 @@ test('Ein Planungsjahr vom Anlegen der Klassen bis zur Veröffentlichung', async
     await start.getByRole('button', { name: 'Abfrage starten' }).click();
     await expect(snackbar(leitung)).toContainText('Testmodus, keine E-Mail verschickt.');
     await expect(zeile(leitung, 'Frist')).toContainText('noch 14 Tage');
+    const nochmal = zweites.getByRole('dialog', { name: `Einsatzwünsche ${JAHR} abfragen` });
+    await nochmal.getByText('Testmodus: keine E-Mails senden').click();
+    await nochmal.getByRole('button', { name: 'Abfrage starten' }).click();
+    await bestaetigen(zweites, /^E-Mail an \d+ Lehrkr(aft|äfte) senden\?$/, 'Senden');
+    await expect(snackbar(zweites)).toContainText('Die Abfrage ist schon gestartet. Es ging keine weitere E-Mail raus.');
+    await expect(nochmal).toHaveCount(0);
+    await expect(zeile(zweites, 'Frist')).toContainText('noch 14 Tage');
     expect(planungsmailsAn('ahrens@schule.test') + planungsmailsAn('berger@schule.test')).toBe('');
 
-    // Lehrkräfte landen im Schuljahr, für das geplant wird, nicht im laufenden.
-    await anna.goto('/');
+    // Lehrkräfte landen im Schuljahr, für das geplant wird, nicht im laufenden; der Hinweis kommt von selbst.
     await anna.getByRole('link', { name: `Jahresplanung ${JAHR}` }).click();
     await expect(anna.getByRole('heading', { name: `Meine Einsatzwünsche ${JAHR}` })).toBeVisible();
     await anna.goto('/meine-wuensche?schritt=absenden');
@@ -83,13 +94,14 @@ test('Ein Planungsjahr vom Anlegen der Klassen bis zur Veröffentlichung', async
     // 4. Abschließen: Erst nach dem Veröffentlichen sieht Bernd seine Klasse.
     await bernd.goto('/mein-unterricht');
     await expect(bernd.getByText('Die Planung ist noch nicht veröffentlicht')).toBeVisible();
+    await bernd.goto('/');
+    await expect(bernd.getByRole('link', { name: 'Mein Unterricht' })).toHaveCount(0);
     await leitung.getByRole('button', { name: 'Planung veröffentlichen' }).click();
     await bestaetigen(leitung, `Planung ${JAHR} veröffentlichen?`, 'Veröffentlichen');
     await expect(snackbar(leitung)).toHaveText(`Planung ${JAHR} veröffentlicht.`);
     expect(planungsmailsAn('ahrens@schule.test')).not.toContain('Ihr Unterricht');
     await expect(zeile(leitung, 'Veröffentlichen')).toContainText('sehen alle Lehrkräfte ihre Zuteilungen');
     await expect(zeile(leitung, 'Abfrage')).toContainText('Vor der Frist beendet');
-    await bernd.goto('/');
     await bernd.getByRole('link', { name: 'Mein Unterricht' }).click();
     await expect(bernd.getByRole('heading', { name: 'Mein Unterricht' })).toBeVisible();
     await expect(bernd.getByText(`Schuljahr ${JAHR}`)).toBeVisible();

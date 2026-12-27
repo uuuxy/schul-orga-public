@@ -11,15 +11,16 @@ import (
 )
 
 // umzugDerAdresse: alles, was an einer Adresse hängt ($1), gehört danach zur neuen ($2). Wünsche,
-// Zuteilungen und Fächer hängen an der Lehrkraft selbst.
+// Zuteilungen und Fächer hängen an der Lehrkraft selbst. Die Abteilungen kommen vor
+// den Anträgen, wie bei einer neuen Person (UpdateDepartment), sonst warten beide aufeinander.
 var umzugDerAdresse = []string{
 	`UPDATE users SET email = $2 WHERE email = $1 AND deleted_at IS NULL`,
+	`UPDATE departments SET manager_email = $2 WHERE LOWER(manager_email) = $1`,
+	`UPDATE departments SET vertretung_email = $2 WHERE LOWER(vertretung_email) = $1`,
 	`UPDATE tasks SET requestor_email = $2 WHERE LOWER(requestor_email) = $1`,
 	`UPDATE task_ereignisse SET wer = $2 WHERE LOWER(wer) = $1`,
 	`UPDATE task_approvals SET email = $2 WHERE LOWER(email) = $1`,
 	`UPDATE task_approvals SET vertretung = $2 WHERE LOWER(vertretung) = $1`,
-	`UPDATE departments SET manager_email = $2 WHERE LOWER(manager_email) = $1`,
-	`UPDATE departments SET vertretung_email = $2 WHERE LOWER(vertretung_email) = $1`,
 	`UPDATE attachments SET hochgeladen_von = $2 WHERE LOWER(hochgeladen_von) = $1`,
 	`UPDATE sessions SET email = $2 WHERE LOWER(email) = $1`,
 	`INSERT INTO user_roles (email, role) SELECT $2, role FROM user_roles WHERE email = $1 ON CONFLICT (email) DO NOTHING`,

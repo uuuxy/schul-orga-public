@@ -3,6 +3,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -12,7 +13,25 @@ import (
 	"schul-orga/backend/internal/domain"
 )
 
-// OeffneAbfrage startet die Abfrage oder setzt ihre Frist neu; eine beendete läuft damit wieder.
+// StarteAbfrage startet die Abfrage eines Schuljahrs, einmal: Mit dem Start gehen die Einladungen raus.
+// Ist sie schon gestartet, auch im selben Augenblick, kommt domain.ErrInzwischenAnders.
+func (s *Store) StarteAbfrage(ctx context.Context, schoolYear string, frist time.Time) error {
+	ergebnis, err := s.db.ExecContext(ctx, `
+		INSERT INTO planning_settings (school_year, is_active, submission_deadline)
+		VALUES ($1, true, $2)
+		ON CONFLICT (school_year) DO UPDATE SET is_active = true, submission_deadline = EXCLUDED.submission_deadline
+		WHERE planning_settings.submission_deadline IS NULL`,
+		schoolYear, frist)
+	if err != nil {
+		return fmt.Errorf("StarteAbfrage: %w", err)
+	}
+	if n, err := ergebnis.RowsAffected(); err != nil || n == 0 {
+		return cmp.Or(err, domain.ErrInzwischenAnders)
+	}
+	return nil
+}
+
+// OeffneAbfrage setzt die Frist der Abfrage neu; eine beendete läuft damit wieder.
 func (s *Store) OeffneAbfrage(ctx context.Context, schoolYear string, frist time.Time) error {
 	_, err := s.db.ExecContext(ctx, `
 		INSERT INTO planning_settings (school_year, is_active, submission_deadline)

@@ -2,10 +2,12 @@
 package uploads
 
 import (
+	"bytes"
 	"cmp"
 	"crypto/rand"
 	"errors"
 	"io"
+	"io/fs"
 	"log/slog"
 	"mime"
 	"mime/multipart"
@@ -39,82 +41,97 @@ var erlaubt = append([]string{"application/zip"}, imBrowser...)
 // UploadAttachment: POST /attachments/upload. Zu einem Antrag gehört der Anhang erst, wenn dieser
 // gesendet ist; bis dahin räumt CleanupOrphanedAttachments ihn nach einem Tag wieder weg.
 func (h *Handler) UploadAttachment(w http.ResponseWriter, r *http.Request) {
-	datei, kopf, ok := empfangen(w, r)
-	if !ok {
+	datei, err := empfangen(w, r)
+	if err != nil {
+		nichtAngekommen(w, err)
 		return
 	}
-	defer func() { _ = datei.Close() }()
-
 	anfang := make([]byte, 512)
-	n, err := datei.ReadAt(anfang, 0)
-	if err != nil && !errors.Is(err, io.EOF) {
-		common.Gescheitert(w, err, "Die Datei konnte nicht gelesen werden.")
+	n, err := io.ReadFull(datei, anfang)
+	if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {
+		nichtAngekommen(w, err)
 		return
 	}
 	typ := http.DetectContentType(anfang[:n])
 	if medientyp, _, _ := mime.ParseMediaType(typ); !slices.Contains(erlaubt, medientyp) {
 		slog.Warn("Anhang abgelehnt", "typ", typ)
+		// Wer noch sendet, während die Antwort kommt, sieht einen Abbruch statt der Meldung.
+		_, _ = io.Copy(io.Discard, r.Body)
 		common.RespondError(w, http.StatusBadRequest, "Diese Datei geht nicht. Erlaubt sind PDF, Bilder, Text und Office-Dateien (docx, xlsx, pptx).")
 		return
 	}
-	pfad, err := h.ablegen(datei, filepath.Ext(kopf.Filename))
+	pfad, groesse, err := h.ablegen(io.MultiReader(bytes.NewReader(anfang[:n]), datei), filepath.Ext(datei.FileName()))
 	if err != nil {
-		common.Gescheitert(w, err, "Die Datei konnte nicht gespeichert werden.")
+		nichtAngekommen(w, err)
 		return
 	}
-	anhang := domain.Attachment{Filename: kopf.Filename, Path: pfad, FileType: typ, Von: auth.Adresse(r)}
+	anhang := domain.Attachment{Filename: datei.FileName(), Path: pfad, FileType: typ, Von: auth.Adresse(r)}
 	if anhang.ID, err = h.store.CreateAttachment(r.Context(), anhang); err != nil {
 		h.loeschen(pfad)
-		common.Gescheitert(w, err, "Die Datei konnte nicht gespeichert werden.")
+		common.Gescheitert(w, err, nichtGespeichert)
 		return
 	}
 	// Ohne den Dateinamen: Darin stehen auch mal Namen von Schülerinnen und Schülern.
-	slog.Info("Anhang hochgeladen", "attachment_id", anhang.ID, "bytes", kopf.Size, "typ", typ)
+	slog.Info("Anhang hochgeladen", "attachment_id", anhang.ID, "bytes", groesse, "typ", typ)
 	common.RespondJSON(w, http.StatusCreated, anhang)
 }
 
-// empfangen liest die Datei aus dem Formular (Feld „file“). Kam sie nicht heil an, hat es schon
-// geantwortet.
-func empfangen(w http.ResponseWriter, r *http.Request) (multipart.File, *multipart.FileHeader, bool) {
+// empfangen öffnet die Datei im Formular (Feld „file“). Gelesen wird sie nach und nach und geht gleich
+// auf die Platte: Lägen hundert Fotos zugleich ganz im Speicher, reichte er nicht.
+func empfangen(w http.ResponseWriter, r *http.Request) (*multipart.Part, error) {
 	// Über das Handynetz brauchen 10 MB länger als die 20 Sekunden, die der Server sonst wartet. Kann
 	// er die Frist nicht verlängern, bleibt es bei ihnen.
 	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(hoechstensLange))
 	r.Body = http.MaxBytesReader(w, r.Body, hoechstensBytes+umschlagBytes)
-	datei, kopf, err := r.FormFile("file")
-	if zuGross := new(http.MaxBytesError); errors.As(err, &zuGross) {
-		common.RespondError(w, http.StatusBadRequest, "Die Datei ist zu groß, höchstens 10 MB.")
-		return nil, nil, false
-	}
+	formular, err := r.MultipartReader()
 	if err != nil {
-		common.RespondError(w, http.StatusBadRequest, "Die Datei kam nicht vollständig an. Bitte versuchen Sie es noch einmal.")
-		return nil, nil, false
+		return nil, err
 	}
-	return datei, kopf, true
+	for {
+		teil, err := formular.NextPart()
+		if err != nil || teil.FormName() == "file" {
+			return teil, err
+		}
+	}
+}
+
+const nichtGespeichert = "Die Datei konnte nicht gespeichert werden."
+
+// nichtAngekommen antwortet, wenn die Datei zu groß ist, unterwegs abbrach oder nicht auf die Platte ging.
+func nichtAngekommen(w http.ResponseWriter, err error) {
+	switch zuGross, platte := new(http.MaxBytesError), new(fs.PathError); {
+	case errors.As(err, &zuGross):
+		common.RespondError(w, http.StatusBadRequest, "Die Datei ist zu groß, höchstens 10 MB.")
+	case errors.As(err, &platte):
+		common.Gescheitert(w, err, nichtGespeichert)
+	default:
+		common.RespondError(w, http.StatusBadRequest, "Die Datei kam nicht vollständig an. Bitte versuchen Sie es noch einmal.")
+	}
 }
 
 // ablegen speichert die Datei unter einem zufälligen Namen, nach Monaten geordnet, und liefert ihren
-// Pfad im Upload-Verzeichnis. os.Root führt nicht aus ihm hinaus.
-func (h *Handler) ablegen(datei io.Reader, endung string) (string, error) {
+// Pfad im Upload-Verzeichnis und ihre Größe. os.Root führt nicht aus ihm hinaus.
+func (h *Handler) ablegen(datei io.Reader, endung string) (string, int64, error) {
 	wurzel, err := os.OpenRoot(h.config.Paths.UploadDir)
 	if err != nil {
-		return "", err
+		return "", 0, err
 	}
 	defer func() { _ = wurzel.Close() }()
 	ordner := filepath.Join("attachments", time.Now().Format("2006"), time.Now().Format("01"))
 	if err := wurzel.MkdirAll(ordner, 0o750); err != nil {
-		return "", err
+		return "", 0, err
 	}
 	pfad := filepath.Join(ordner, rand.Text()+endung)
 	ziel, err := wurzel.Create(pfad)
 	if err != nil {
-		return "", err
+		return "", 0, err
 	}
-	_, err = io.Copy(ziel, datei)
+	groesse, err := io.Copy(ziel, datei)
 	if err = cmp.Or(err, ziel.Close()); err != nil {
 		h.loeschen(pfad)
-		return "", err
+		return "", 0, err
 	}
-	return pfad, nil
+	return pfad, groesse, nil
 }
 
 func (h *Handler) loeschen(pfad string) {

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { taskService } from '#lib/api/taskService.ts';
 import type { AntragOhneInternes } from '#lib/models/task.ts';
+import { gespeichert } from '../../test/antrag';
 import { AehnlicheAntraege } from './aehnlicheAntraege.svelte';
 import { AntragsLogik } from './antragsLogik.svelte';
 
@@ -43,7 +44,7 @@ describe('AehnlicheAntraege', () => {
     it('fragt nicht ohne Klasse, beim Bearbeiten und nach dem Schließen', async () => {
         const frage = vi.spyOn(taskService, 'checkDuplicates').mockResolvedValue(treffer(1));
         const ohneKlasse = new AehnlicheAntraege(Object.assign(formular(), { klasse: '' }));
-        const bearbeitet = new AehnlicheAntraege(Object.assign(formular(), { antragId: 7 }));
+        const bearbeitet = new AehnlicheAntraege(new AntragsLogik('Sonstiges', gespeichert()));
         const verlassen = new AehnlicheAntraege(formular());
         for (const a of [ohneKlasse, bearbeitet, verlassen]) a.suchen();
         verlassen.beenden();

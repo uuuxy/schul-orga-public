@@ -5,11 +5,13 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"io/fs"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -86,6 +88,48 @@ func TestUploadAttachment(t *testing.T) {
 			if gespeichert.Filename != f.datei || strings.Contains(gespeichert.Path, strings.TrimSuffix(f.datei, filepath.Ext(f.datei))) {
 				t.Errorf("eingetragen: %+v", gespeichert)
 			}
+		})
+	}
+}
+
+// Die Datei geht nach und nach auf die Platte. Läge sie ganz im Speicher, reichte er nicht mehr, sobald
+// siebzig Leute zugleich ein Foto von 10 MB schicken: Der Server startete dann neu (gemessen am 27.12.2026).
+func TestUploadAttachment_LiegtNieGanzImSpeicher(t *testing.T) {
+	repo := &store.MockStore{CreateAttachmentFunc: func(context.Context, domain.Attachment) (int, error) { return 7, nil }}
+	koerper, typ := formular(t, "gross.png", append(png, make([]byte, hoechstensBytes-len(png))...))
+	r := httptest.NewRequest(http.MethodPost, "/", koerper)
+	r.Header.Set("Content-Type", typ)
+	w, h := httptest.NewRecorder(), pruefling(t.TempDir(), repo)
+	var vorher, nachher runtime.MemStats
+	runtime.ReadMemStats(&vorher)
+	h.UploadAttachment(w, r)
+	runtime.ReadMemStats(&nachher)
+	if belegt := nachher.TotalAlloc - vorher.TotalAlloc; w.Code != http.StatusCreated || belegt > 1<<20 {
+		t.Errorf("%d %s, für 10 MB %d KB belegt", w.Code, w.Body, belegt>>10)
+	}
+}
+
+// Bricht die Verbindung ab, bleibt keine halbe Datei liegen.
+func TestUploadAttachment_Abgebrochen(t *testing.T) {
+	repo := &store.MockStore{CreateAttachmentFunc: func(context.Context, domain.Attachment) (int, error) {
+		t.Error("eingetragen")
+		return 7, nil
+	}}
+	ganz, typ := formular(t, "bild.png", append(png, make([]byte, 5000)...))
+	for _, bis := range []int{20, 300, 4000} {
+		ordner := t.TempDir()
+		r := httptest.NewRequest(http.MethodPost, "/", bytes.NewReader(ganz.Bytes()[:bis]))
+		r.Header.Set("Content-Type", typ)
+		w := httptest.NewRecorder()
+		pruefling(ordner, repo).UploadAttachment(w, r)
+		if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "nicht vollständig") {
+			t.Errorf("nach %d Bytes: %d %s", bis, w.Code, w.Body)
+		}
+		_ = filepath.WalkDir(ordner, func(pfad string, e fs.DirEntry, _ error) error {
+			if !e.IsDir() {
+				t.Errorf("nach %d Bytes liegt %s noch da", bis, pfad)
+			}
+			return nil
 		})
 	}
 }

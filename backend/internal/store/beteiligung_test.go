@@ -43,6 +43,16 @@ func standVon(t *testing.T, s *Store, id int) domain.TaskStatus {
 	return status
 }
 
+// wieGesehen: die Anträge, wie sie gerade dastehen, für eine Entscheidung über mehrere.
+func wieGesehen(t *testing.T, s *Store, ids ...int) map[int]domain.TaskStatus {
+	t.Helper()
+	gesehen := map[int]domain.TaskStatus{}
+	for _, id := range ids {
+		gesehen[id] = standVon(t, s, id)
+	}
+	return gesehen
+}
+
 func erwarteStand(t *testing.T, s *Store, id int, erwartet domain.TaskStatus, wann string) {
 	t.Helper()
 	if got := standVon(t, s, id); got != erwartet {
@@ -166,7 +176,7 @@ func TestBeteiligung_AntwortNurVorDerEntscheidung(t *testing.T) {
 	s := NewTestStore(t)
 	ctx := context.Background()
 	id := antragMitStellen(t, s, stelle("Zweigleitung", domain.StatusPendingApproval))
-	if err := s.UpdateTaskStatus(ctx, id, domain.StatusApproved, "", "sl@schule.test"); err != nil {
+	if err := s.UpdateTaskStatus(ctx, id, domain.StatusOpen, domain.StatusApproved, "", "sl@schule.test"); err != nil {
 		t.Fatal(err)
 	}
 	if err := antwortZumLink(s, ctx, "link-Zweigleitung", domain.StatusApproved, ""); !errors.Is(err, sql.ErrNoRows) {
@@ -180,7 +190,7 @@ func TestBeteiligung_AntwortNurVorDerEntscheidung(t *testing.T) {
 	}
 
 	zurueck := antragMitStellen(t, s, stelle("Technik", domain.StatusPendingApproval))
-	pruefe(t, s.UpdateTaskStatus(ctx, zurueck, domain.StatusWithdrawn, "", "lehrkraft@schule.test"))
+	pruefe(t, s.UpdateTaskStatus(ctx, zurueck, domain.StatusOpen, domain.StatusWithdrawn, "", "lehrkraft@schule.test"))
 	if err := antwortZumLink(s, ctx, "link-Technik", domain.StatusApproved, ""); !errors.Is(err, sql.ErrNoRows) {
 		t.Errorf("Antwort nach dem Zurückziehen: %v, erwartet sql.ErrNoRows", err)
 	}
@@ -216,10 +226,10 @@ func TestBeteiligung_WiederOeffnenLeitetStandAb(t *testing.T) {
 	s := NewTestStore(t)
 	ctx := context.Background()
 	id := antragMitStellen(t, s, stelle("Zweigleitung", domain.StatusPendingApproval))
-	if err := s.UpdateTaskStatus(ctx, id, domain.StatusApproved, "", "sl@schule.test"); err != nil {
+	if err := s.UpdateTaskStatus(ctx, id, domain.StatusOpen, domain.StatusApproved, "", "sl@schule.test"); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.UpdateTaskStatus(ctx, id, domain.StatusOpen, "", "sl@schule.test"); err != nil {
+	if err := s.UpdateTaskStatus(ctx, id, domain.StatusApproved, domain.StatusOpen, "", "sl@schule.test"); err != nil {
 		t.Fatal(err)
 	}
 	// Wiederöffnen lässt die Beteiligungen stehen: Die Zweigleitung hat noch nicht geantwortet.

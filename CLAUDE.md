@@ -39,7 +39,8 @@ Gemeinsame Bausteine, die es schon gibt (Auswahl):
   `FilterAuswahl` (ein Filter mit mehreren Werten), `SegmentedToggle` (eine Wahl aus wenigen),
   `M3Switch`, `Dialog` auf `ModalWrapper` (natives `<dialog>`), `Snackbar`.
 - **Zeigen:** `Liste` mit `ListenZeile`, `Zaehler`, `Leerzustand`, `Ladezustand` (lädt, gescheitert
-  mit „Erneut versuchen“). Eine Seite, die nicht laden konnte, sagt es, statt leer zu sein.
+  mit „Erneut versuchen“). Eine Seite, die nicht laden konnte, sagt es, statt leer zu sein. Ist
+  etwas anders als erwartet, bevor jemand weitermacht, sagt es `Hinweis`.
 - **Antrag:** `task/Statusplakette`, `Terminmarke`, `Angaben` (was im Formular stand, gelesen in
   `utils/angaben.ts`), `AnhangListe`, `freigabe/FreigabeKarte`; das Detail der Schulleitung ist
   `InboxDetail` mit `AntragKopf` und `AntragAbschluss`. Ob noch zu entscheiden ist, sagt
@@ -62,9 +63,16 @@ ist `fehlertext(e, „sonst …“)` der Satz für den Menschen. Wer zum Kollegi
 Im Backend liest `common.Lies` den Körper einer Anfrage und `common.Gescheitert` antwortet, wenn
 etwas schiefging; beide schreiben die Fehlerantwort selbst. Einen Namen aus der Adresse, in dem ein
 Schrägstrich stehen kann, liest `common.Pfadteil`. Mehrere Änderungen zusammen laufen in
-`s.inTransaktion`, darin nie `s.db` benutzen. Welche Stellen ein Antrag braucht, sagt
-`tasks/beteiligung.go`, beim Einreichen wie beim Ändern. Wen ein Ereignis an ihm erreicht,
-entscheidet `domain/meldung.go`, jede Mail ist eine `mail.Nachricht`.
+`s.inTransaktion`, darin nie `s.db` benutzen; gesperrt wird immer in derselben Reihenfolge
+(Abteilungen, Anträge nach Nummer, ihre Antworten), sonst blockieren sich zwei gegenseitig.
+Welche Stellen ein Antrag braucht, sagt `tasks/beteiligung.go`, beim Einreichen wie beim Ändern.
+Wen ein Ereignis an ihm erreicht, entscheidet `domain/meldung.go`, jede Mail ist eine
+`mail.Nachricht`.
+
+Es arbeiten viele zugleich: Wer ändert, was auch andere ändern können, schickt mit, was vorher auf
+dem Bildschirm stand (`bisher`, `fassung`, `vorher`). Sieht es inzwischen anders aus, überschreibt
+der Store nichts, sondern meldet `domain.ErrInzwischenAnders` (409, im Browser
+`ApiError.isConflict`), und die Oberfläche zeigt, was jetzt gilt, ohne Eingetipptes zu verlieren.
 
 Jedes Bedienelement hat am Handy 48 × 48 Pixel Tippfläche: `.btn-*`, `.m3-chip` oder
 `.tippflaeche` legen sie über den Rand hinaus (`styles/components.css`), Nachbarn halten

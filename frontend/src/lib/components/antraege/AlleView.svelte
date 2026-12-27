@@ -4,51 +4,30 @@
      Adresse (?reiter=alle&antrag=42) und erscheint auch, wenn die Filter ihn gerade nicht zeigen:
      So führen Links aus dem Kalender und nach einer Entscheidung immer zu ihm. -->
 <script lang="ts">
-    import { onMount, untrack } from "svelte";
+    import { onMount } from "svelte";
     import { page } from "$app/state";
     import { goto } from "$app/navigation";
     import Button from "#lib/components/ui/Button.svelte";
     import Leerzustand from "#lib/components/ui/Leerzustand.svelte";
     import InboxDetail from "#lib/components/inbox/InboxDetail.svelte";
     import AntraegeTabelle from "./AntraegeTabelle.svelte";
+    import AntragFehlt from "./AntragFehlt.svelte";
     import Filterleiste from "./Filterleiste.svelte";
     import { neuLadenBei } from "#lib/api/live.svelte.ts";
-    import { taskService } from "#lib/api/taskService.ts";
     import { antragsliste as liste } from "#lib/state/antragsliste.svelte.ts";
+    import { gewaehlterAntrag } from "#lib/state/gewaehlterAntrag.svelte.ts";
     import { ARCHIV, OHNE_FILTER, schraenktEin } from "./filter";
     import type { Task } from "#lib/models/task.ts";
 
     const LISTE = "?reiter=alle";
 
     const gewaehlteId = $derived(Number(page.url.searchParams.get("antrag")) || null);
-    let gewaehlt = $state.raw<Task | null>(null);
-    let fehlt = $state(false);
+    const gewaehlt = gewaehlterAntrag(() => ({ id: gewaehlteId, liste: liste.antraege, geladen: liste.geladen }));
 
     // Lädt beim Öffnen und bei jeder Änderung der Filter.
     $effect(() => void liste.laden());
-    const neuLaden = () => void liste.laden();
+    const neuLaden = () => liste.laden();
     onMount(() => neuLadenBei("antraege", neuLaden));
-
-    // Der gewählte Antrag kommt aus der Liste; steht er dort nicht (mehr), einzeln vom Server.
-    $effect(() => {
-        const id = gewaehlteId;
-        const inListe = liste.antraege.find((a) => a.id === id);
-        fehlt = false;
-        if (id === null || inListe) {
-            gewaehlt = inListe ?? null;
-            return;
-        }
-        if (untrack(() => gewaehlt?.id) !== id) gewaehlt = null;
-        if (!liste.geladen) return;
-        const abbruch = new AbortController();
-        taskService
-            .get(id, abbruch.signal)
-            .then((antrag) => (gewaehlt = antrag))
-            .catch(() => {
-                if (!abbruch.signal.aborted) fehlt = gewaehlt === null;
-            });
-        return () => abbruch.abort();
-    });
 
     const oeffnen = (antrag: Task) => goto(`${LISTE}&antrag=${antrag.id}`, { reset: false });
 
@@ -121,14 +100,12 @@
 
     {#if gewaehlteId !== null}
         <section class="min-h-0 w-full overflow-y-auto lg:w-[30rem] lg:shrink-0 lg:border-l lg:border-outline-variant/40 xl:w-[34rem]" aria-label="Gewählter Antrag">
-            {#if gewaehlt}
-                {#key gewaehlt.id}
-                    <InboxDetail task={gewaehlt} zurueck={LISTE} schliessen={LISTE} ondecided={neuLaden} onchanged={neuLaden} />
+            {#if gewaehlt.antrag}
+                {#key gewaehlt.antrag.id}
+                    <InboxDetail task={gewaehlt.antrag} zurueck={LISTE} schliessen={LISTE} ondecided={neuLaden} onchanged={neuLaden} />
                 {/key}
-            {:else if fehlt}
-                <Leerzustand icon="search_off" titel="Diesen Antrag gibt es nicht mehr" hinweis="Alte Anträge löscht das Programm nach der eingestellten Frist aus dem Archiv.">
-                    <a href={LISTE} class="btn-tonal no-underline">Zur Liste</a>
-                </Leerzustand>
+            {:else if gewaehlt.fehlt}
+                <AntragFehlt liste={LISTE} />
             {/if}
         </section>
     {/if}

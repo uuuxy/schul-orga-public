@@ -136,23 +136,56 @@ describe('Live-Verbindung', () => {
 });
 
 describe('neuLadenBei', () => {
-    it('lädt bei seinen Ereignissen einmal, auch wenn mehrere kommen, und nach einer Unterbrechung', () => {
+    it('lädt bei seinen Ereignissen einmal, auch wenn mehrere kommen, und nach einer Unterbrechung', async () => {
         const laden = vi.fn();
         abmeldungen.push(neuLadenBei('antraege', laden));
         Quelle.letzte.schickt('verbunden');
         Quelle.letzte.schickt('wunsch', { id: 1 });
-        vi.advanceTimersByTime(1000);
+        await vi.advanceTimersByTimeAsync(1000);
         expect(laden).not.toHaveBeenCalled();
 
         Quelle.letzte.schickt('antraege');
         Quelle.letzte.schickt('antraege');
-        vi.advanceTimersByTime(1000);
+        await vi.advanceTimersByTimeAsync(1000);
         expect(laden).toHaveBeenCalledTimes(1);
 
         Quelle.letzte.reisstAb();
-        vi.advanceTimersByTime(1000);
+        await vi.advanceTimersByTimeAsync(1000);
         Quelle.letzte.schickt('verbunden');
-        vi.advanceTimersByTime(1000);
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(laden).toHaveBeenCalledTimes(2);
+    });
+
+    // Vorher schob jedes Ereignis das Laden weiter hinaus: Im Ansturm stand der Eingang still.
+    it('lädt auch, wenn die Ereignisse gar nicht aufhören', async () => {
+        const laden = vi.fn();
+        abmeldungen.push(neuLadenBei('antraege', laden));
+        for (let i = 0; i < 100; i++) {
+            Quelle.letzte.schickt('antraege');
+            await vi.advanceTimersByTimeAsync(100);
+        }
+        expect(laden.mock.calls.length).toBeGreaterThanOrEqual(4);
+        expect(laden.mock.calls.length).toBeLessThanOrEqual(6);
+    });
+
+    it('lädt eins nach dem anderen und danach noch einmal, was inzwischen kam', async () => {
+        const fertig: (() => void)[] = [];
+        const laden = vi.fn(() => new Promise<void>((ok) => fertig.push(ok)));
+        const abmelden = neuLadenBei('antraege', laden);
+        Quelle.letzte.schickt('antraege');
+        await vi.advanceTimersByTimeAsync(5000);
+        Quelle.letzte.schickt('antraege');
+        await vi.advanceTimersByTimeAsync(5000);
+        expect(laden).toHaveBeenCalledTimes(1);
+
+        fertig[0]();
+        await vi.advanceTimersByTimeAsync(5000);
+        expect(laden).toHaveBeenCalledTimes(2);
+
+        Quelle.letzte.schickt('antraege');
+        abmelden();
+        fertig[1]();
+        await vi.advanceTimersByTimeAsync(5000);
         expect(laden).toHaveBeenCalledTimes(2);
     });
 });

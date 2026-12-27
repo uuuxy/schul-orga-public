@@ -10,7 +10,7 @@ import { fehlertext } from "#lib/api/errors.ts";
 import { planung } from "#lib/api/planung.ts";
 import type { Class, Planungslehrkraft, Subject, Vorschlag, Wish, Zuteilung } from "#lib/models/api.gen.ts";
 import { authState } from "./authState.svelte";
-import { eintraege } from "./eintraege";
+import { eintraege, jeZelle } from "./eintraege";
 import { toastState } from "./toastState.svelte";
 import { uiState } from "./uiState.svelte";
 
@@ -18,9 +18,6 @@ export type Ansicht = "cockpit" | "eigene";
 
 /** Eine Lehrkraft im Cockpit mit ihren Fächern, ihrem Soll, ihren Angaben und den zugeteilten Stunden. */
 export type LehrkraftImCockpit = Planungslehrkraft & { zugeteilt: number };
-
-const zelle = (classId: number, subjectId: string) => `${classId}-${subjectId}`;
-const KEINE: Zuteilung[] = [];
 
 class MatrixState {
     classes = $state.raw<Class[]>([]);
@@ -50,12 +47,10 @@ class MatrixState {
         return this.#kollegium.map((l) => ({ ...l, zugeteilt: zugeteilt[l.kuerzel] ?? 0 }));
     });
 
-    // Je Zelle, damit nicht jede die ganze Liste durchsucht.
-    #jeZelle = $derived.by(() => {
-        const jeZelle: Record<string, Zuteilung[]> = {};
-        for (const z of this.gezeigteZuteilungen) (jeZelle[zelle(z.class_id, z.subject_id)] ??= []).push(z);
-        return jeZelle;
-    });
+    #ordneWuensche = jeZelle<Wish>();
+    #ordneZuteilungen = jeZelle<Zuteilung>();
+    wuenscheIn = $derived(this.#ordneWuensche(this.wuensche));
+    zuteilungenIn = $derived(this.#ordneZuteilungen(this.gezeigteZuteilungen));
 
     #wuensche = eintraege<Wish>(() => this.wuensche, (schritt) => this.einarbeiten(() => (this.wuensche = schritt(this.wuensche))));
     #zuteilungen = eintraege<Zuteilung>(() => this.zuteilungen, (schritt) => this.einarbeiten(() => (this.zuteilungen = schritt(this.zuteilungen))));
@@ -66,8 +61,7 @@ class MatrixState {
     #nachDemLaden: (() => void)[] = [];
 
     /** Wochenstunden einer Zelle; 0: Dieses Fach hat die Klasse nicht. */
-    stundenIn = (classId: number, subjectId: string): number => this.#stundenJeZelle[zelle(classId, subjectId)] ?? 0;
-    zuteilungenIn = (classId: number, subjectId: string): Zuteilung[] => this.#jeZelle[zelle(classId, subjectId)] ?? KEINE;
+    stundenIn = (classId: number, subjectId: string): number => this.#stundenJeZelle[`${classId}-${subjectId}`] ?? 0;
     lehrkraft = (kuerzel: string): LehrkraftImCockpit | undefined => this.lehrkraefte.find((l) => l.kuerzel === kuerzel);
 
     /** Lädt alles neu, ohne Angabe für die Ansicht, die gerade offen ist. Fertig ist es mit dem neuesten Stand. */

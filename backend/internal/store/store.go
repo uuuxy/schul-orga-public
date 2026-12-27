@@ -31,9 +31,9 @@ type TaskReader interface {
 type TaskWriter interface {
 	CreateTaskWithAttachments(ctx context.Context, task domain.Task, attachmentIDs []int, beteiligte []domain.TaskApproval) (int, error)
 	UpdateTask(ctx context.Context, task domain.Task, anhaenge []int, stellen domain.Stellenwechsel, aenderung domain.Ereignis) error
-	UpdateTaskStatus(ctx context.Context, id int, status domain.TaskStatus, reason, wer string) error
-	UpdateTasksStatus(ctx context.Context, ids []int, status domain.TaskStatus, reason, wer string) ([]int, error)
-	UpdateTaskNotes(ctx context.Context, id int, notes string) error
+	UpdateTaskStatus(ctx context.Context, id int, bisher, status domain.TaskStatus, reason, wer string) error
+	UpdateTasksStatus(ctx context.Context, bisher map[int]domain.TaskStatus, status domain.TaskStatus, reason, wer string) (geaendert, anders []int, err error)
+	UpdateTaskNotes(ctx context.Context, id int, vorher, notes string) error
 	KommentarSchreiben(ctx context.Context, taskID int, stelle, text, wer string) error
 	CreateAttachment(ctx context.Context, attachment domain.Attachment) (int, error)
 	ArchiveTask(ctx context.Context, id int) (bool, error)
@@ -146,6 +146,7 @@ type PlanungsjahrRepo interface {
 	GetKursjahrgaenge(ctx context.Context, schoolYear string) ([]domain.Kursjahrgang, error)
 	SetzeKurse(ctx context.Context, schoolYear string, j domain.Kursjahrgang, trotzdem bool) error
 	SchreibeKlassenFort(ctx context.Context, von, nach string, mitZuteilungen bool) (domain.Fortschreibung, error)
+	StarteAbfrage(ctx context.Context, schoolYear string, frist time.Time) error
 	OeffneAbfrage(ctx context.Context, schoolYear string, frist time.Time) error
 	BeendeAbfrage(ctx context.Context, schoolYear string) error
 	GetAbfrage(ctx context.Context, schoolYear string) (domain.Abfrage, error)

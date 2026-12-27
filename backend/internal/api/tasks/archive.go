@@ -24,8 +24,7 @@ func (h *Handler) Archivieren(w http.ResponseWriter, r *http.Request) {
 	common.Erledigt(w)
 }
 
-// MehrereArchivieren: POST /tasks/archive. Gemeldet wird nur, was wirklich im Archiv liegt; Offenes
-// und Unbekanntes bleibt außen vor.
+// MehrereArchivieren: POST /tasks/archive. Was inzwischen wieder offen ist, bleibt es; die Antwort nennt es.
 func (h *Handler) MehrereArchivieren(w http.ResponseWriter, r *http.Request) {
 	eingabe, ok := common.Lies[struct {
 		IDs []int `json:"ids"`
@@ -41,7 +40,7 @@ func (h *Handler) MehrereArchivieren(w http.ResponseWriter, r *http.Request) {
 	if len(archiviert) > 0 {
 		h.Geaendert()
 	}
-	common.RespondJSON(w, http.StatusOK, map[string]int{"archived": len(archiviert)})
+	common.RespondJSON(w, http.StatusOK, sammelantwort{Updated: len(archiviert), Anders: ohne(eingabe.IDs, archiviert)})
 }
 
 // AusDemArchiv: POST /tasks/{id}/unarchive.

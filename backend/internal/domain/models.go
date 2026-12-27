@@ -40,6 +40,7 @@ type Task struct {
 	InternalNotes      string         `json:"internal_notes,omitempty"`
 	TrackingToken      string         `json:"-"`
 	Einreichung        string         `json:"einreichung,omitempty"` // nur beim Einreichen, siehe domain.ErrSchonEingereicht
+	Fassung            int            `json:"fassung,omitempty"`     // nur beim Ändern, siehe FormularDTO
 	PendingApprovals   int            `json:"pending_approvals"`
 	CalendarExportedAt *time.Time     `json:"calendar_exported_at,omitempty"`
 	Approvals          []TaskApproval `json:"approvals,omitempty"`

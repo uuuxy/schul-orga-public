@@ -7,12 +7,13 @@
 import type { AntragFormular, Attachment, CreateTaskPayload } from '#lib/models/task.ts';
 import { angabenLesen } from '#lib/utils/angaben.ts';
 import { GANZE_SCHULE } from '#lib/utils/klassen.ts';
+import { abgleichen, unterschiede } from './antragAbgleich';
 import { formularart } from './formulararten';
 
 export class AntragsLogik {
     readonly art: string;
-    /** Beim Bearbeiten die Nummer des gespeicherten Antrags. */
-    readonly antragId: number | null = null;
+    /** Beim Bearbeiten der gespeicherte Antrag, wie das Formular ihn kennt. */
+    private vorlage: AntragFormular | undefined;
 
     titel = $state('');
     klasse = $state('');
@@ -33,7 +34,7 @@ export class AntragsLogik {
         this.art = art;
         this.angaben = structuredClone(formularart(art)?.leer ?? {});
         if (!vorlage) return;
-        this.antragId = vorlage.id;
+        this.vorlage = vorlage;
         this.titel = vorlage.title;
         this.klasse = vorlage.class === GANZE_SCHULE ? '' : vorlage.class;
         this.datum = vorlage.due_date?.slice(0, 10) ?? '';
@@ -42,6 +43,33 @@ export class AntragsLogik {
         this.scheduleMatched = vorlage.schedule_matched;
         this.complianceVerified = vorlage.compliance_verified;
         this.vorhandeneAnhaenge = vorlage.attachments;
+    }
+
+    /** Beim Bearbeiten die Nummer des Antrags. */
+    get antragId(): number | null {
+        return this.vorlage?.id ?? null;
+    }
+
+    get fassung(): number | undefined {
+        return this.vorlage?.fassung;
+    }
+
+    /** Inzwischen hat jemand anderes den Antrag gespeichert: Seine Änderungen kommen ins Formular, wo
+     *  hier noch nichts geändert ist. Liefert, was er geändert hat. */
+    uebernehmen(neu: AntragFormular): string[] {
+        const alt = this.vorlage ?? neu;
+        const { angaben, ...felder } = abgleichen(new AntragsLogik(this.art, alt).felder(), this.felder(), new AntragsLogik(this.art, neu).felder());
+        Object.assign(this, felder);
+        Object.assign(this.angaben, angaben);
+        const entfernt = alt.attachments.filter(({ id }) => !this.vorhandeneAnhaenge.some((a) => a.id === id)).map(({ id }) => id);
+        this.vorhandeneAnhaenge = neu.attachments.filter(({ id }) => !entfernt.includes(id));
+        this.vorlage = neu;
+        return unterschiede(alt, neu);
+    }
+
+    private felder() {
+        const { titel, klasse, datum, beschreibung, scheduleMatched, complianceVerified } = this;
+        return { titel, klasse, datum, beschreibung, scheduleMatched, complianceVerified, angaben: $state.snapshot(this.angaben) };
     }
 
     /** Alles, was im Formular steht, als Text: Daran lässt sich sehen, ob jemand etwas geändert hat. */
@@ -63,6 +91,7 @@ export class AntragsLogik {
             details: formular ? JSON.stringify(angaben) : undefined,
             schedule_matched: this.scheduleMatched,
             compliance_verified: this.complianceVerified,
+            fassung: this.fassung,
         };
     }
 }

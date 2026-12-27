@@ -221,13 +221,14 @@ export function schuljahr(n = 0): string {
 }
 
 /**
- * Als Schulleitung: im laufenden Schuljahr die Klasse 5f1 anlegen und die Abfrage laufen lassen, im
- * Testmodus, dann die Planungsseite öffnen. Den Weg über die Seite prüft planung-ablauf.spec.ts.
+ * Als Schulleitung: im laufenden Schuljahr die Klasse 5f1 anlegen und die Abfrage laufen lassen, ohne
+ * E-Mails, dann die Planungsseite öffnen. Den Weg über die Seite prüft planung-ablauf.spec.ts.
  */
 export async function abfrageLaeuft(schulleitung: Page): Promise<void> {
     const school_year = schuljahr();
     await apiPost(schulleitung, '/api/planung/klassen', { school_year, jahrgang: 5, zweig: 'F', anzahl: 1 }, 'PUT');
-    await apiPost(schulleitung, '/api/planung/abfrage', { school_year, frist: inTagen(21), testmodus: true });
+    // Eine Frist öffnet die Abfrage auch dann, wenn ein anderer Test sie schon gestartet hat.
+    await apiPost(schulleitung, '/api/planung/abfrage', { school_year, frist: inTagen(21) }, 'PUT');
     await schulleitung.goto(`/dashboard/planung?jahr=${school_year}`);
 }
 

@@ -39,7 +39,7 @@ var antworten = map[string]string{
 	"domain.Vorschlag": "Vorschlag", "domain.Wish": "Wish", "domain.Zuteilung": "Zuteilung",
 	"domain.Category": "Category", "domain.Department": "Department",
 	"tasks.TaskListResponse": "Antragsliste", "tasks.DuplicateCheckResponse": "Aehnliche", "tasks.zweigtermineAntwort": "Zweigtermine",
-	"domain.BeteiligtenTaskDTO": "AntragFuerBeteiligte", "domain.FormularDTO": "AntragFormular",
+	"domain.BeteiligtenTaskDTO": "AntragFuerBeteiligte", "domain.FormularDTO": "AntragFormular", "tasks.sammelantwort": "Sammelantwort",
 }
 
 // umbenannt: Teile, deren Name in der Oberfläche schon eine Antwort trägt oder zu knapp ist.

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
+	"slices"
 
 	"schul-orga/backend/internal/api/auth"
 	"schul-orga/backend/internal/api/common"
@@ -34,6 +35,9 @@ func (h *Handler) CreateTask(w http.ResponseWriter, r *http.Request) {
 		common.RespondError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	if !h.artGibtEs(w, r, antrag.Category) {
+		return
+	}
 	beteiligte, err := h.beteiligteAmAnfang(r.Context(), antrag)
 	if err != nil {
 		common.Gescheitert(w, err, nichtGespeichert)
@@ -53,6 +57,21 @@ func (h *Handler) CreateTask(w http.ResponseWriter, r *http.Request) {
 		h.Geaendert()
 		common.RespondJSON(w, http.StatusCreated, Eingereicht{ID: id})
 	}
+}
+
+// artGibtEs antwortet selbst, wenn die Schulleitung die Antragsart umbenannt oder gelöscht hat, während
+// jemand das Formular ausfüllte: An ihrem Namen hängt, welche Stellen gefragt werden.
+func (h *Handler) artGibtEs(w http.ResponseWriter, r *http.Request, art string) bool {
+	arten, err := h.store.GetCategories(r.Context())
+	if err != nil {
+		common.Gescheitert(w, err, nichtGespeichert)
+		return false
+	}
+	if !slices.ContainsFunc(arten, func(k domain.Category) bool { return k.Name == art }) {
+		common.RespondError(w, http.StatusConflict, "Die Antragsart „"+art+"“ gibt es nicht mehr. Bitte wählen Sie oben „Andere Antragsart“.")
+		return false
+	}
+	return true
 }
 
 // anhangFehlt: Die Oberfläche lädt die Dateien beim nächsten Versuch neu hoch (antragSenden.svelte.ts).

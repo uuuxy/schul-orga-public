@@ -17,7 +17,7 @@
 
     let { vm, readOnly }: { vm: ReturnType<typeof createWishMatrixLogic>; readOnly: boolean } = $props();
 
-    const wuenscheDerZelle = $derived(vm.zelle ? (vm.matrix[vm.zelle.classId]?.[vm.zelle.subjectId] ?? []) : []);
+    const wuenscheDerZelle = $derived(vm.zelle ? matrixState.wuenscheIn(vm.zelle.classId, vm.zelle.subjectId) : []);
     const meinWunsch = $derived(wuenscheDerZelle.find((w) => w.user_kuerzel === authState.kuerzel) ?? null);
     const eintraege = $derived.by(() => {
         if (!vm.zelle) return [];
@@ -34,7 +34,7 @@
     // Tab hält einmal in der Matrix: an der Zelle, die zuletzt den Fokus hatte, sonst an der ersten.
     let zuletzt = $state("");
     const offeneZellen = $derived(readOnly ? [] : vm.filteredSubjects.flatMap((f) => vm.filteredClasses
-        .filter((k) => (vm.isAdmin && !istOberstufe(k)) || matrixState.stundenIn(k.id, f.id) > 0 || (vm.matrix[k.id]?.[f.id]?.length ?? 0) > 0)
+        .filter((k) => (vm.isAdmin && !istOberstufe(k)) || matrixState.stundenIn(k.id, f.id) > 0 || matrixState.wuenscheIn(k.id, f.id).length > 0)
         .map((k) => `${k.id}-${f.id}`)));
     const tabstopp = $derived(offeneZellen.includes(zuletzt) ? zuletzt : offeneZellen[0]);
 
@@ -61,10 +61,9 @@
                     {#each vm.logic.spalten.spalten as spalte (spalte.id)}
                         {const klasse = $derived(vm.logic.spalten.klasseIn(spalte, fach))}
                         {const schluessel = $derived(`${klasse.id}-${fach.id}`)}
-                        {const wuensche = $derived(vm.matrix[klasse.id]?.[fach.id] ?? [])}
                         {const aktiv = $derived(vm.zelle?.classId === klasse.id && vm.zelle?.subjectId === fach.id)}
                         <MatrixCell
-                            wishes={wuensche}
+                            wishes={matrixState.wuenscheIn(klasse.id, fach.id)}
                             zuteilungen={matrixState.zuteilungenIn(klasse.id, fach.id)}
                             stunden={matrixState.stundenIn(klasse.id, fach.id)}
                             kurse={istOberstufe(klasse)}

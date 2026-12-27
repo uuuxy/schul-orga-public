@@ -88,10 +88,19 @@ type FormularDTO struct {
 	ScheduleMatched    bool         `json:"schedule_matched"`
 	ComplianceVerified bool         `json:"compliance_verified"`
 	Attachments        []Attachment `json:"attachments"`
+	// Fassung zählt, wie oft der Antrag geändert wurde. Das Formular schickt sie beim Speichern zurück:
+	// Hat ihn inzwischen jemand anderes geändert, passt sie nicht mehr (ErrInzwischenAnders).
+	Fassung int `json:"fassung"`
 }
 
 // ToFormularDTO gibt dem Formular den Antrag zum Bearbeiten.
 func (t *Task) ToFormularDTO() FormularDTO {
+	fassung := 0
+	for _, e := range t.Verlauf {
+		if e.Art == EreignisGeaendert {
+			fassung++
+		}
+	}
 	anhaenge := t.Attachments
 	if anhaenge == nil {
 		anhaenge = []Attachment{}
@@ -100,6 +109,7 @@ func (t *Task) ToFormularDTO() FormularDTO {
 		ID: t.ID, Category: t.Category, Title: t.Title, Description: t.Description, Class: t.Class,
 		DueDate: t.DueDate, Details: t.Details, TeacherCode: t.TeacherCode, RequestorEmail: t.RequestorEmail,
 		ScheduleMatched: t.ScheduleMatched, ComplianceVerified: t.ComplianceVerified, Attachments: anhaenge,
+		Fassung: fassung,
 	}
 }
 

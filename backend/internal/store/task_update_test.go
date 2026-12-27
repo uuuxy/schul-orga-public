@@ -69,6 +69,7 @@ func TestUpdateTask_AendertAlleAngaben(t *testing.T) {
 	}
 
 	// Speichern ohne Änderung schreibt nichts in den Verlauf.
+	task.Fassung = 1
 	if err := s.UpdateTask(ctx, *task, []int{behalten, neu}, domain.Stellenwechsel{}, domain.Ereignis{Wer: "sl@schule.test"}); err != nil {
 		t.Fatal(err)
 	}
@@ -124,9 +125,54 @@ func TestUpdateTask_AnhaengeAnderer(t *testing.T) {
 	}
 }
 
+// Das Formular nennt die Fassung, die es geladen hat. Hat inzwischen jemand anderes geändert, bleibt
+// dessen Änderung; Antworten und Kommentare dazwischen stören nicht.
+func TestUpdateTask_FruehereFassung(t *testing.T) {
+	s, ctx := NewTestStore(t), context.Background()
+	id := antragMitStatus(t, s, domain.StatusOpen, time.Now())
+	formular := func() domain.Task {
+		antrag, err := s.GetTaskByID(ctx, id)
+		pruefe(t, err)
+		antrag.Fassung = antrag.ToFormularDTO().Fassung
+		return *antrag
+	}
+	speichern := func(antrag domain.Task, titel string) error {
+		antrag.Title = titel
+		return s.UpdateTask(ctx, antrag, nil, domain.Stellenwechsel{}, domain.Ereignis{Wer: "lehrkraft@schule.test", Text: "Titel"})
+	}
+	lehrkraft, schulleitung := formular(), formular()
+	pruefe(t, s.KommentarSchreiben(ctx, id, "", "Mit dem Rad?", "sl@schule.test"))
+	pruefe(t, speichern(schulleitung, "eins"))
+	if err := speichern(lehrkraft, "zwei"); !errors.Is(err, domain.ErrInzwischenAnders) {
+		t.Errorf("frühere Fassung: %v, erwartet ErrInzwischenAnders", err)
+	}
+	if antrag := formular(); antrag.Title != "eins" || antrag.Fassung != 1 {
+		t.Errorf("danach steht %q da, Fassung %d", antrag.Title, antrag.Fassung)
+	}
+	pruefe(t, speichern(formular(), "drei"))
+}
+
+// Wer die Notizen anders vor sich hatte, überschreibt sie nicht; dasselbe noch einmal zu speichern geht.
+func TestUpdateTaskNotes_InzwischenAnders(t *testing.T) {
+	s, ctx := NewTestStore(t), context.Background()
+	id := antragMitStatus(t, s, domain.StatusOpen, time.Now())
+	pruefe(t, s.UpdateTaskNotes(ctx, id, "", "Halle frei"))
+	pruefe(t, s.UpdateTaskNotes(ctx, id, "", "Halle frei"))
+	if err := s.UpdateTaskNotes(ctx, id, "", "Bus bestellen"); !errors.Is(err, domain.ErrInzwischenAnders) {
+		t.Errorf("andere Notiz: %v, erwartet ErrInzwischenAnders", err)
+	}
+	pruefe(t, s.UpdateTaskNotes(ctx, id, "Halle frei", "Halle frei\nBus bestellen"))
+	if antrag, err := s.GetTaskByID(ctx, id); err != nil || antrag.InternalNotes != "Halle frei\nBus bestellen" {
+		t.Errorf("Notizen: %q (%v)", antrag.InternalNotes, err)
+	}
+}
+
 func TestUpdateTask_NurVorDerEntscheidung(t *testing.T) {
 	s := NewTestStore(t)
-	ctx := context.Background()
+	// Eine Verbindung genügt: In einer Transaktion fragt niemand an ihr vorbei, sonst wartete er auf sich.
+	s.db.SetMaxOpenConns(1)
+	ctx, ende := context.WithTimeout(context.Background(), 20*time.Second)
+	defer ende()
 	aendern := func(id int) error {
 		return s.UpdateTask(ctx, domain.Task{ID: id, Title: "neu", Class: "7a"}, nil, domain.Stellenwechsel{}, domain.Ereignis{Text: "Titel"})
 	}

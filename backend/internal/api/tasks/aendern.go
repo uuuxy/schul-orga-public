@@ -61,6 +61,8 @@ func antwortAufAenderungsFehler(w http.ResponseWriter, id int, err error) {
 	switch {
 	case errors.Is(err, domain.ErrNotEditable):
 		common.RespondError(w, http.StatusConflict, "Über den Antrag ist inzwischen entschieden. Ändern lässt er sich nur vorher.")
+	case errors.Is(err, domain.ErrInzwischenAnders):
+		common.RespondError(w, http.StatusConflict, "Jemand anderes hat den Antrag inzwischen geändert. Bitte öffnen Sie ihn noch einmal.")
 	case errors.Is(err, domain.ErrAnhangFehlt):
 		common.RespondError(w, http.StatusConflict, anhangFehlt)
 	default:
@@ -69,12 +71,13 @@ func antwortAufAenderungsFehler(w http.ResponseWriter, id int, err error) {
 }
 
 // uebernehmen: Aus dem Formular kommen die Angaben, der Termin und die Bestätigungen; wer den
-// Antrag gestellt hat, seine Art und sein Stand bleiben, wie sie gespeichert sind.
+// Antrag gestellt hat, seine Art und sein Stand bleiben, wie sie gespeichert sind. Mit kommt auch, welche
+// Fassung das Formular vor sich hatte.
 func uebernehmen(alt, eingabe domain.Task) domain.Task {
 	neu := alt
 	neu.Title, neu.Description = eingabe.Title, eingabe.Description
 	neu.Class, neu.DueDate, neu.Details = eingabe.Class, eingabe.DueDate, eingabe.Details
-	neu.ScheduleMatched, neu.ComplianceVerified = eingabe.ScheduleMatched, eingabe.ComplianceVerified
+	neu.ScheduleMatched, neu.ComplianceVerified, neu.Fassung = eingabe.ScheduleMatched, eingabe.ComplianceVerified, eingabe.Fassung
 	return neu
 }
 

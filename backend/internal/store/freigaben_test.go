@@ -46,7 +46,7 @@ func TestAntwortZurBeteiligung(t *testing.T) {
 	if got := verlaufAls(verlaufVon(t, s, id)); got != "eingereicht (lehrkraft@schule.test) | angefragt Hausmeister | einwand Hausmeister: Halle belegt (hausmeister@schule.test)" {
 		t.Errorf("Verlauf: %s", got)
 	}
-	pruefe(t, s.UpdateTaskStatus(ctx, id, domain.StatusApproved, "", "leitung@schule.test"))
+	pruefe(t, s.UpdateTaskStatus(ctx, id, domain.StatusOpen, domain.StatusApproved, "", "leitung@schule.test"))
 	if err := s.AntwortZurBeteiligung(ctx, beteiligung, domain.StatusApproved, "", ""); !errors.Is(err, sql.ErrNoRows) {
 		t.Errorf("Antwort nach der Entscheidung: %v, erwartet sql.ErrNoRows", err)
 	}

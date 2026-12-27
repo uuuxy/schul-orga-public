@@ -21,7 +21,8 @@
     let { zelle, ohne = [], ziehbar = false, onwaehle }: Props = $props();
     let suche = $state("");
     const waehlbar = $derived(matrixState.lehrkraefte.filter((l) => !ohne.includes(l.kuerzel)));
-    const lehrkraefte = $derived(lehrkraefteFuer(waehlbar, matrixState.wuensche, zelle, suche));
+    const wuensche = $derived(zelle ? matrixState.wuenscheIn(zelle.classId, zelle.subjectId) : []);
+    const lehrkraefte = $derived(lehrkraefteFuer(waehlbar, wuensche, suche));
 
     function ziehen(e: DragEvent, kuerzel: string): void {
         if (!e.dataTransfer) return;

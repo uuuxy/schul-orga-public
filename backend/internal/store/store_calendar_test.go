@@ -29,7 +29,7 @@ func TestSchultermineFuerExport(t *testing.T) {
 	}
 	entscheide := func(id int, status domain.TaskStatus) {
 		t.Helper()
-		pruefe(t, s.UpdateTaskStatus(ctx, id, status, "", "leitung@schule.test"))
+		pruefe(t, s.UpdateTaskStatus(ctx, id, standVon(t, s, id), status, "", "leitung@schule.test"))
 	}
 
 	ausflug, konzert := antragIn(t, s, "Tagesexkursion"), antragIn(t, s, "Veranstaltung")

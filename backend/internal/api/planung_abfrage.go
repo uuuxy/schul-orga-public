@@ -6,6 +6,8 @@
 package api
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -13,6 +15,7 @@ import (
 	"time"
 
 	"schul-orga/backend/internal/api/common"
+	"schul-orga/backend/internal/api/live"
 	"schul-orga/backend/internal/domain"
 	"schul-orga/backend/internal/mail"
 	"schul-orga/backend/internal/util"
@@ -32,13 +35,13 @@ type versandAntwort struct {
 	Gesendet int `json:"gesendet"`
 }
 
-// HandleStartAbfrage: POST /planung/abfrage – startet die Abfrage und lädt alle ein.
+// HandleStartAbfrage: POST /planung/abfrage – startet die Abfrage und lädt alle ein, je Schuljahr einmal.
 func (h *Handler) HandleStartAbfrage(w http.ResponseWriter, r *http.Request) {
 	a, ok := leseAbfrage(w, r)
 	if !ok || !pruefeMailtext(w, a) {
 		return
 	}
-	frist, ok := h.oeffneAbfrage(w, r, a)
+	frist, ok := h.oeffneAbfrage(w, r, a, h.store.StarteAbfrage)
 	if !ok {
 		return
 	}
@@ -52,7 +55,7 @@ func (h *Handler) HandlePutFrist(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if _, ok := h.oeffneAbfrage(w, r, a); ok {
+	if _, ok := h.oeffneAbfrage(w, r, a, h.store.OeffneAbfrage); ok {
 		common.Erledigt(w)
 	}
 }
@@ -67,6 +70,7 @@ func (h *Handler) HandleBeendeAbfrage(w http.ResponseWriter, r *http.Request) {
 		common.Gescheitert(w, err, "Die Abfrage konnte nicht beendet werden.")
 		return
 	}
+	h.planungsstandGeaendert()
 	common.Erledigt(w)
 }
 
@@ -88,9 +92,14 @@ func (h *Handler) HandleErinnern(w http.ResponseWriter, r *http.Request) {
 	h.ladeEin(w, r, a, *abfrage.Frist, "Erinnerung: Einsatzwünsche %s bis %s", func(l domain.Planungslehrkraft) bool { return l.AbgegebenAm == nil })
 }
 
-// oeffneAbfrage prüft die Frist und öffnet die Abfrage bis zum Ende dieses Tages. Für ein
-// veröffentlichtes Schuljahr geht das nicht: Dort steht die Zuteilung schon fest.
-func (h *Handler) oeffneAbfrage(w http.ResponseWriter, r *http.Request, a abfrageAnfrage) (time.Time, bool) {
+// planungsstandGeaendert: Offene Fenster zeigen sofort, ob die Abfrage läuft und die Planung veröffentlicht ist.
+func (h *Handler) planungsstandGeaendert() {
+	h.live.AnAlle(live.Ereignis{Art: live.Planungsstand})
+}
+
+// oeffneAbfrage prüft die Frist und öffnet die Abfrage (starten oder wieder öffnen) bis zum Ende dieses
+// Tages. Für ein veröffentlichtes Schuljahr geht das nicht: Dort steht die Zuteilung schon fest.
+func (h *Handler) oeffneAbfrage(w http.ResponseWriter, r *http.Request, a abfrageAnfrage, oeffnen func(context.Context, string, time.Time) error) (time.Time, bool) {
 	tag, err := time.ParseInLocation("2006-01-02", a.Frist, time.Local)
 	frist := tag.AddDate(0, 0, 1).Add(-time.Second)
 	if err != nil || frist.Before(time.Now()) {
@@ -103,12 +112,17 @@ func (h *Handler) oeffneAbfrage(w http.ResponseWriter, r *http.Request, a abfrag
 		return frist, false
 	}
 	if err == nil {
-		err = h.store.OeffneAbfrage(r.Context(), a.SchoolYear, frist)
+		err = oeffnen(r.Context(), a.SchoolYear, frist)
+	}
+	if errors.Is(err, domain.ErrInzwischenAnders) {
+		common.RespondError(w, http.StatusConflict, "Die Abfrage ist schon gestartet. Es ging keine weitere E-Mail raus.")
+		return frist, false
 	}
 	if err != nil {
 		common.Gescheitert(w, err, "Die Abfrage konnte nicht gespeichert werden.")
 		return frist, false
 	}
+	h.planungsstandGeaendert()
 	return frist, true
 }
 

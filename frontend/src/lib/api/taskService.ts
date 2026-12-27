@@ -3,7 +3,7 @@
  */
 import { alsFormular, apiClient } from './client'
 
-import type { Aehnliche, Antragsliste, Eingereicht, Stelle } from '../models/api.gen'
+import type { Aehnliche, Antragsliste, Eingereicht, Sammelantwort, Stelle } from '../models/api.gen'
 import type { AntragFuerBeteiligte, Category, CreateTaskPayload, Task, TaskApproval, TaskStatus } from '../models/task'
 
 /** Was die Antragsliste einschränkt und ordnet (Backend: domain.TaskFilter). */
@@ -18,6 +18,8 @@ export interface TaskFilterParams {
     category?: string;
     skip_counts?: boolean;
 }
+
+type Gesehen = Pick<Task, 'id' | 'status'>;
 
 export const taskService = {
     list: (page: number, limit: number, filter: TaskFilterParams = {}, signal?: AbortSignal): Promise<Antragsliste> => {
@@ -37,13 +39,15 @@ export const taskService = {
     /** Eigenen, noch nicht entschiedenen Antrag zurückziehen. */
     withdraw: (id: number): Promise<void> => apiClient.post(`/tasks/${id}/withdraw`, {}),
 
-    updateStatus: async (id: number, status: TaskStatus, reason?: string): Promise<void> => {
-        await apiClient.patch(`/tasks/${id}/status`, { status, reason })
+    /** Entscheidet oder öffnet wieder. Mit geht, wie der Antrag gerade auf dem Bildschirm steht: Hat
+     *  inzwischen jemand anderes entschieden, lehnt der Server ab (409), statt es zu überschreiben. */
+    updateStatus: async ({ id, status: bisher }: Gesehen, status: TaskStatus, reason?: string): Promise<void> => {
+        await apiClient.patch(`/tasks/${id}/status`, { bisher, status, reason })
     },
 
-    updateStatusBulk: async (ids: number[], status: TaskStatus, reason?: string): Promise<void> => {
-        await apiClient.post('/tasks/status', { ids, status, reason })
-    },
+    /** Dasselbe für mehrere. Die Antwort nennt, welche inzwischen anders dastehen und so bleiben. */
+    updateStatusBulk: (antraege: Gesehen[], status: TaskStatus, reason?: string): Promise<Sammelantwort> =>
+        apiClient.post('/tasks/status', { antraege: Object.fromEntries(antraege.map((a) => [a.id, a.status])), status, reason }),
 
     create: (payload: CreateTaskPayload): Promise<Eingereicht> => apiClient.post('/tasks', payload),
 
@@ -53,9 +57,7 @@ export const taskService = {
         await apiClient.post(`/tasks/${id}/archive`, {})
     },
 
-    archiveBulk: async (ids: number[]): Promise<void> => {
-        await apiClient.post('/tasks/archive', { ids })
-    },
+    archiveBulk: (ids: number[]): Promise<Sammelantwort> => apiClient.post('/tasks/archive', { ids }),
 
     unarchive: async (id: number): Promise<void> => {
         await apiClient.post(`/tasks/${id}/unarchive`, {})

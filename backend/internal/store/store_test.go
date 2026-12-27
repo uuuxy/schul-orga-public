@@ -49,7 +49,7 @@ func TestUpdateTaskStatus(t *testing.T) {
 	task := domain.Task{Title: "Status Test", TeacherCode: "T", RequestorEmail: "e", Status: domain.StatusOpen}
 	id, _ := s.CreateTaskWithAttachments(context.Background(), task, nil, nil)
 
-	err := s.UpdateTaskStatus(context.Background(), id, domain.StatusApproved, "", "sl@schule.test")
+	err := s.UpdateTaskStatus(context.Background(), id, domain.StatusOpen, domain.StatusApproved, "", "sl@schule.test")
 	if err != nil {
 		t.Fatalf("UpdateTaskStatus failed: %v", err)
 	}

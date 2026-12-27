@@ -11,12 +11,10 @@ export interface Zelle {
 
 export type LehrkraftZeile = LehrkraftImCockpit & { stufe: Prioritaet | null };
 
-/** Wer sich die Zelle wünscht, zuerst, nach der Stufe; die übrigen nach dem Kürzel. */
-export function lehrkraefteFuer(alle: LehrkraftImCockpit[], wuensche: Wish[], zelle: Zelle | null, suche: string): LehrkraftZeile[] {
+/** Wer sich die Zelle wünscht (wuensche: die in ihr), zuerst, nach der Stufe; die übrigen nach dem Kürzel. */
+export function lehrkraefteFuer(alle: LehrkraftImCockpit[], wuensche: Wish[], suche: string): LehrkraftZeile[] {
     const stufen: Record<string, Prioritaet> = {};
-    for (const w of wuensche) {
-        if (zelle && w.class_id === zelle.classId && w.subject_id === zelle.subjectId && istPrioritaet(w.priority)) stufen[w.user_kuerzel] = w.priority;
-    }
+    for (const w of wuensche) if (istPrioritaet(w.priority)) stufen[w.user_kuerzel] = w.priority;
     return alle
         .filter((l) => passtZu(l, suche))
         .map((l) => ({ ...l, stufe: stufen[l.kuerzel] ?? null }))

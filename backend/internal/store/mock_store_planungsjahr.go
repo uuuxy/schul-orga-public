@@ -17,6 +17,7 @@ type PlanungsjahrMock struct {
 	GetKursjahrgaengeFunc        func(ctx context.Context, schoolYear string) ([]domain.Kursjahrgang, error)
 	SetzeKurseFunc               func(ctx context.Context, schoolYear string, j domain.Kursjahrgang, trotzdem bool) error
 	SchreibeKlassenFortFunc      func(ctx context.Context, von, nach string, mitZuteilungen bool) (domain.Fortschreibung, error)
+	StarteAbfrageFunc            func(ctx context.Context, schoolYear string, frist time.Time) error
 	OeffneAbfrageFunc            func(ctx context.Context, schoolYear string, frist time.Time) error
 	BeendeAbfrageFunc            func(ctx context.Context, schoolYear string) error
 	GetAbfrageFunc               func(ctx context.Context, schoolYear string) (domain.Abfrage, error)
@@ -73,6 +74,13 @@ func (m *PlanungsjahrMock) SchreibeKlassenFort(ctx context.Context, von, nach st
 		return m.SchreibeKlassenFortFunc(ctx, von, nach, mitZuteilungen)
 	}
 	return domain.Fortschreibung{SchoolYear: nach}, nil
+}
+
+func (m *PlanungsjahrMock) StarteAbfrage(ctx context.Context, schoolYear string, frist time.Time) error {
+	if m.StarteAbfrageFunc != nil {
+		return m.StarteAbfrageFunc(ctx, schoolYear, frist)
+	}
+	return nil
 }
 
 func (m *PlanungsjahrMock) OeffneAbfrage(ctx context.Context, schoolYear string, frist time.Time) error {

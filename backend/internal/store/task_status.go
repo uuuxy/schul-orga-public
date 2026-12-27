@@ -3,8 +3,9 @@
 //
 // Eine Stelle ändert den Status und schreibt den Verlauf (statusSetzen). Einzeln und gesammelt
 // rufen sie auf und unterscheiden sich nur darin, was sie aus „nichts geändert“ machen: Einzeln
-// ist das ein Fehler mit Grund, gesammelt fällt der Antrag heraus. Einen zurückgezogenen Antrag
-// ändert niemand mehr.
+// ist das ein Fehler mit Grund, gesammelt stehen die Anträge in der Antwort. Wer entscheidet, sagt
+// dazu, wie der Antrag dabei aussah: Hat inzwischen jemand anderes entschieden, bleibt es dabei.
+// Einen zurückgezogenen Antrag ändert niemand mehr.
 package store
 
 import (
@@ -12,6 +13,8 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -41,99 +44,126 @@ func buildStatusUpdateFields(status domain.TaskStatus, reason string) (interface
 	return decision, rejection
 }
 
-// UpdateTaskStatus ändert den Status eines Antrags. Bleibt er unverändert, sagt der Fehler
-// warum (keinStatuswechsel). wer: die Schulleitung, beim Zurückziehen die Lehrkraft; dass sie das
-// darf, prüft die Schnittstelle (domain.RechteAmAntrag).
-func (s *Store) UpdateTaskStatus(ctx context.Context, id int, status domain.TaskStatus, reason, wer string) error {
-	geaendert, err := s.statusSetzen(ctx, []int{id}, status, reason, wer)
+// UpdateTaskStatus ändert den Status eines Antrags. bisher ist der Stand, den wer dabei vor sich
+// hatte. Bleibt er unverändert, sagt der Fehler warum (hindernis). wer: die Schulleitung, beim
+// Zurückziehen die Lehrkraft; dass sie das darf, prüft die Schnittstelle (domain.RechteAmAntrag).
+func (s *Store) UpdateTaskStatus(ctx context.Context, id int, bisher, status domain.TaskStatus, reason, wer string) error {
+	hindernisse, err := s.statusSetzen(ctx, map[int]domain.TaskStatus{id: bisher}, status, reason, wer)
+	if err == nil {
+		err = hindernisse[id]
+	}
 	if err != nil {
 		return fmt.Errorf("UpdateTaskStatus failed: %w", err)
-	}
-	if len(geaendert) == 0 {
-		return s.keinStatuswechsel(ctx, id, status)
 	}
 	return nil
 }
 
-// UpdateTasksStatus ändert den Status mehrerer Anträge und liefert, welche sich geändert haben.
-func (s *Store) UpdateTasksStatus(ctx context.Context, ids []int, status domain.TaskStatus, reason, wer string) ([]int, error) {
-	if len(ids) == 0 {
-		return []int{}, nil
-	}
-	geaendert, err := s.statusSetzen(ctx, ids, status, reason, wer)
+// UpdateTasksStatus ändert den Status mehrerer Anträge; bisher nennt zu jedem, wie er dabei aussah.
+// Es liefert, welche sich geändert haben und welche inzwischen anders dastehen und so bleiben.
+func (s *Store) UpdateTasksStatus(ctx context.Context, bisher map[int]domain.TaskStatus, status domain.TaskStatus, reason, wer string) (geaendert, anders []int, err error) {
+	hindernisse, err := s.statusSetzen(ctx, bisher, status, reason, wer)
 	if err != nil {
-		return nil, fmt.Errorf("UpdateTasksStatus failed: %w", err)
+		return nil, nil, fmt.Errorf("UpdateTasksStatus failed: %w", err)
 	}
-	return geaendert, nil
+	geaendert, anders = []int{}, []int{}
+	for _, id := range slices.Sorted(maps.Keys(hindernisse)) {
+		switch grund := hindernisse[id]; {
+		case grund == nil:
+			geaendert = append(geaendert, id)
+		case !errors.Is(grund, domain.ErrUnveraendert):
+			anders = append(anders, id)
+		}
+	}
+	return geaendert, anders, nil
 }
 
-// statusWechsel: woher ein Antrag in den neuen Status wechseln kann und was im Verlauf steht.
-// Wieder geöffnet wird nur Entschiedenes, zurückgezogen nur, worüber noch nicht entschieden ist.
-var statusWechsel = map[domain.TaskStatus]struct {
-	von []domain.TaskStatus
-	art domain.EreignisArt
-}{
-	domain.StatusApproved:  {[]domain.TaskStatus{domain.StatusOpen, domain.StatusPendingApproval, domain.StatusRejected}, domain.EreignisGenehmigt},
-	domain.StatusRejected:  {[]domain.TaskStatus{domain.StatusOpen, domain.StatusPendingApproval, domain.StatusApproved}, domain.EreignisAbgelehnt},
-	domain.StatusOpen:      {domain.Entschieden, domain.EreignisWiederGeoeffnet},
-	domain.StatusWithdrawn: {domain.VorDerEntscheidung, domain.EreignisZurueckgezogen},
+// ereignisZum: was im Verlauf steht, wenn ein Antrag in diesen Stand wechselt.
+var ereignisZum = map[domain.TaskStatus]domain.EreignisArt{
+	domain.StatusApproved:  domain.EreignisGenehmigt,
+	domain.StatusRejected:  domain.EreignisAbgelehnt,
+	domain.StatusOpen:      domain.EreignisWiederGeoeffnet,
+	domain.StatusWithdrawn: domain.EreignisZurueckgezogen,
+}
+
+// hindernis sagt, warum ein Antrag nicht in den Stand ziel wechselt, nil, wenn er es tut. gesehen:
+// wie er für den aussah, der ihn ändert. Wieder geöffnet wird nur Entschiedenes, zurückgezogen nur,
+// worüber noch nicht entschieden ist.
+func hindernis(jetzt, gesehen, ziel domain.TaskStatus) error {
+	entschieden := slices.Contains(domain.Entschieden, jetzt)
+	switch {
+	case jetzt == "":
+		return sql.ErrNoRows
+	case jetzt == domain.StatusWithdrawn:
+		return domain.ErrWithdrawn
+	case jetzt == ziel, ziel == domain.StatusOpen && !entschieden:
+		return domain.ErrUnveraendert
+	case ziel == domain.StatusWithdrawn && entschieden:
+		return domain.ErrNotEditable
+	case !jetzt.GleichEntschieden(gesehen):
+		return domain.ErrInzwischenAnders
+	}
+	return nil
 }
 
 // statusSetzen ist die eine Stelle für Statuswechsel: Sie ändert nur, was sich wirklich ändert,
-// und schreibt dafür das Ereignis in den Verlauf. Wiederöffnen lässt die Beteiligungen stehen;
-// welcher Stand danach gilt, folgt aus ihnen. Zurückgezogenes liegt gleich im Archiv; die Links der
-// Stellen gelten weiter und zeigen es ihnen.
-func (s *Store) statusSetzen(ctx context.Context, ids []int, status domain.TaskStatus, reason, wer string) ([]int, error) {
-	wechsel, ok := statusWechsel[status]
-	if !ok {
+// schreibt dafür das Ereignis in den Verlauf und liefert zu jedem Antrag das hindernis. Wiederöffnen
+// lässt die Beteiligungen stehen und holt den Antrag aus dem Archiv; welcher Stand danach gilt, folgt
+// aus ihnen. Zurückgezogenes liegt gleich im Archiv; die Links der Stellen gelten weiter und zeigen
+// es ihnen.
+func (s *Store) statusSetzen(ctx context.Context, bisher map[int]domain.TaskStatus, status domain.TaskStatus, reason, wer string) (map[int]error, error) {
+	e := domain.Ereignis{Art: ereignisZum[status], Text: strings.TrimSpace(reason), Wer: wer}
+	if e.Art == "" {
 		return nil, fmt.Errorf("unbekannter Statuswechsel nach %q", status)
 	}
-	decision, rejectionReason := buildStatusUpdateFields(status, reason)
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = tx.Rollback() }()
-
-	geaendert, err := idsAus(tx.QueryContext(ctx,
-		`UPDATE tasks SET status = $1, decision_at = $2, rejection_reason = $3,
-			archived_at = CASE WHEN $6 THEN NOW() ELSE archived_at END
-		WHERE id = ANY($4) AND status = ANY($5) RETURNING id`,
-		status, decision, rejectionReason, pq.Array(ids), pq.Array(wechsel.von), status == domain.StatusWithdrawn))
-	if err != nil {
-		return nil, err
-	}
-	e := domain.Ereignis{Art: wechsel.art, Text: strings.TrimSpace(reason), Wer: wer}
 	if status == domain.StatusOpen {
 		e.Text = ""
 	}
-	if err := protokollieren(ctx, tx, e, geaendert...); err != nil {
-		return nil, err
-	}
-	if status == domain.StatusOpen && len(geaendert) > 0 {
-		if err := standAusBeteiligungen(ctx, tx, geaendert...); err != nil {
-			return nil, err
+	decision, rejectionReason := buildStatusUpdateFields(status, reason)
+	hindernisse := map[int]error{}
+	err := s.inTransaktion(ctx, func(tx *sql.Tx) error {
+		jetzt, err := antraegeSperren(ctx, tx, slices.Sorted(maps.Keys(bisher)))
+		if err != nil {
+			return err
 		}
-	}
-	return geaendert, tx.Commit()
+		geaendert := []int{}
+		for _, id := range slices.Sorted(maps.Keys(bisher)) {
+			hindernisse[id] = hindernis(jetzt[id], bisher[id], status)
+			if hindernisse[id] == nil {
+				geaendert = append(geaendert, id)
+			}
+		}
+		if _, err := tx.ExecContext(ctx, `
+			UPDATE tasks SET status = $1, decision_at = $2, rejection_reason = $3,
+				archived_at = CASE WHEN $5 THEN NOW() WHEN $6 THEN NULL ELSE archived_at END
+			WHERE id = ANY($4)`, status, decision, rejectionReason, pq.Array(geaendert),
+			status == domain.StatusWithdrawn, status == domain.StatusOpen); err != nil {
+			return err
+		}
+		if err := protokollieren(ctx, tx, e, geaendert...); err != nil || status != domain.StatusOpen {
+			return err
+		}
+		return standAusBeteiligungen(ctx, tx, geaendert...)
+	})
+	return hindernisse, err
 }
 
-// keinStatuswechsel erklärt, warum sich ein Antrag nicht geändert hat: domain.ErrUnveraendert,
-// wenn er schon so dasteht, etwa nach einem doppelten Klick.
-func (s *Store) keinStatuswechsel(ctx context.Context, id int, ziel domain.TaskStatus) error {
-	var status domain.TaskStatus
-	err := s.db.QueryRowContext(ctx, "SELECT status FROM tasks WHERE id = $1", id).Scan(&status)
-	switch {
-	case errors.Is(err, sql.ErrNoRows):
-		return fmt.Errorf("antrag %d existiert nicht: %w", id, sql.ErrNoRows)
-	case err != nil:
-		return fmt.Errorf("UpdateTaskStatus failed: %w", err)
-	case status == domain.StatusWithdrawn:
-		return domain.ErrWithdrawn
-	case status == ziel, ziel == domain.StatusOpen && status == domain.StatusPendingApproval:
-		return domain.ErrUnveraendert
-	case ziel == domain.StatusWithdrawn:
-		return domain.ErrNotEditable
+// antraegeSperren sperrt Anträge bis zum Ende der Transaktion und liefert ihren Stand. Wer mehrere
+// sperrt, tut es nach der Nummer, und erst den Antrag, dann seine Stellen (vorDerEntscheidung,
+// anfragenNachziehen, adresseUmziehen): Sonst warten zwei aufeinander, und Postgres bricht einen ab.
+func antraegeSperren(ctx context.Context, tx *sql.Tx, ids []int) (map[int]domain.TaskStatus, error) {
+	rows, err := tx.QueryContext(ctx, "SELECT id, status FROM tasks WHERE id = ANY($1) ORDER BY id FOR UPDATE", pq.Array(ids))
+	if err != nil {
+		return nil, err
 	}
-	return fmt.Errorf("status von antrag %d blieb unverändert", id)
+	defer rows.Close()
+	stand := map[int]domain.TaskStatus{}
+	for rows.Next() {
+		var id int
+		var status domain.TaskStatus
+		if err := rows.Scan(&id, &status); err != nil {
+			return nil, err
+		}
+		stand[id] = status
+	}
+	return stand, rows.Err()
 }

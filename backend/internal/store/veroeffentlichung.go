@@ -4,31 +4,37 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
 	"fmt"
 	"time"
+
+	"schul-orga/backend/internal/domain"
 )
 
-// Veroeffentliche veröffentlicht die Planung und beendet in derselben Transaktion die Abfrage.
+// Veroeffentliche veröffentlicht die Planung und beendet in derselben Transaktion die Abfrage. Ist sie
+// schon veröffentlicht, auch im selben Augenblick, kommt domain.ErrInzwischenAnders: Damit geht eine Mail
+// an das Kollegium raus.
 func (s *Store) Veroeffentliche(ctx context.Context, schoolYear string) error {
-	tx, err := s.db.BeginTx(ctx, nil)
+	err := s.inTransaktion(ctx, func(tx *sql.Tx) error {
+		ergebnis, err := tx.ExecContext(ctx, `
+			INSERT INTO school_years (year, published_at) VALUES ($1, NOW())
+			ON CONFLICT (year) DO UPDATE SET published_at = NOW() WHERE school_years.published_at IS NULL`, schoolYear)
+		if err != nil {
+			return err
+		}
+		if n, err := ergebnis.RowsAffected(); err != nil || n == 0 {
+			return cmp.Or(err, domain.ErrInzwischenAnders)
+		}
+		_, err = tx.ExecContext(ctx, `UPDATE planning_settings SET is_active = false WHERE school_year = $1`, schoolYear)
+		return err
+	})
 	if err != nil {
 		return fmt.Errorf("Veroeffentliche: %w", err)
 	}
-	defer tx.Rollback()
-
-	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO school_years (year, published_at) VALUES ($1, NOW())
-		ON CONFLICT (year) DO UPDATE SET published_at = NOW()`, schoolYear); err != nil {
-		return fmt.Errorf("Veroeffentliche: %w", err)
-	}
-	if _, err := tx.ExecContext(ctx,
-		`UPDATE planning_settings SET is_active = false WHERE school_year = $1`, schoolYear); err != nil {
-		return fmt.Errorf("Veroeffentliche: Abfrage beenden: %w", err)
-	}
-	return tx.Commit()
+	return nil
 }
 
 // NimmZurueck nimmt die Veröffentlichung zurück. Die Abfrage bleibt beendet.

@@ -12,6 +12,37 @@ export interface Eintrag {
     user_kuerzel: string;
 }
 
+const zelle = (classId: number, subjectId: string) => `${classId}-${subjectId}`;
+const dasselbe = <T>(a: T[], b: T[] | undefined): b is T[] => a.length === b?.length && a.every((x, i) => x === b[i]);
+
+/** Liefert die Liste vom letzten Mal, solange dasselbe darin steht: Was davon abhängt, zeichnet dann nicht neu. */
+export function gleichbleibend<T>(): (liste: T[]) => T[] {
+    let zuletzt: T[] = [];
+    return (liste) => (zuletzt = dasselbe(liste, zuletzt) ? zuletzt : liste);
+}
+
+/**
+ * Ordnet die Einträge ihren Zellen zu, damit nicht jede die ganze Liste durchsucht. Eine Zelle, in der
+ * sich nichts geändert hat, behält ihre Liste: Von über tausend zeichnet nur die eine neu, um die es geht.
+ */
+export function jeZelle<E extends Eintrag>(): (liste: E[]) => (classId: number, subjectId: string) => E[] {
+    const KEINE: E[] = [];
+    let zuletzt = new Map<string, E[]>();
+    return (liste) => {
+        const zellen = new Map<string, E[]>();
+        for (const e of liste) {
+            const z = zelle(e.class_id, e.subject_id);
+            zellen.set(z, [...(zellen.get(z) ?? []), e]);
+        }
+        for (const [z, inhalt] of zellen) {
+            const vorher = zuletzt.get(z);
+            if (dasselbe(inhalt, vorher)) zellen.set(z, vorher);
+        }
+        zuletzt = zellen;
+        return (classId, subjectId) => zellen.get(zelle(classId, subjectId)) ?? KEINE;
+    };
+}
+
 const gleicheZelle = (a: Eintrag, b: Eintrag) =>
     a.class_id === b.class_id && a.subject_id === b.subject_id && a.user_kuerzel === b.user_kuerzel;
 

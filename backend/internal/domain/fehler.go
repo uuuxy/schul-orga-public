@@ -32,6 +32,10 @@ var ErrAnhangFehlt = errors.New("attachment not available")
 // einem doppelten Klick. Es ist nichts zu tun: kein Eintrag im Verlauf, keine zweite Mail.
 var ErrUnveraendert = errors.New("request already has this status")
 
+// ErrInzwischenAnders meldet, dass etwas nicht mehr so dasteht, wie es jemand beim Ändern vor sich
+// hatte: Jemand anderes war schneller. Dessen Stand bleibt, die API antwortet 409.
+var ErrInzwischenAnders = errors.New("changed by someone else in the meantime")
+
 // ErrFesteKategorie meldet, dass eine Antragsart ein eigenes Formular hat: Es hängt an ihrem Namen,
 // deshalb lässt sie sich nicht umbenennen oder löschen.
 var ErrFesteKategorie = errors.New("category has its own form")

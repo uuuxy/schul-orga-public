@@ -19,7 +19,13 @@ import (
 // Vertretung; leer über den Link, im Verlauf steht dann die Person der Stelle.
 func (s *Store) AntwortZurBeteiligung(ctx context.Context, beteiligungID int, status domain.TaskStatus, comment, wer string) error {
 	err := s.mitStand(ctx, func(tx *sql.Tx) (int, error) {
+		// Erst der Antrag, dann die Beteiligung (antraegeSperren).
 		var taskID int
+		if err := tx.QueryRowContext(ctx, `
+			SELECT id FROM tasks WHERE id = (SELECT task_id FROM task_approvals WHERE id = $1) AND status = ANY($2) FOR UPDATE`,
+			beteiligungID, pq.Array(domain.VorDerEntscheidung)).Scan(&taskID); err != nil {
+			return 0, err
+		}
 		var bisher domain.TaskStatus
 		var bisherigerKommentar string
 		antwort := domain.Ereignis{Art: domain.EreignisZugestimmt, Text: comment}
@@ -27,11 +33,10 @@ func (s *Store) AntwortZurBeteiligung(ctx context.Context, beteiligungID int, st
 			antwort.Art = domain.EreignisEinwand
 		}
 		err := tx.QueryRowContext(ctx, `
-			SELECT a.task_id, a.role, COALESCE(NULLIF($4, ''), a.email, ''), a.status, COALESCE(a.comment, '')
-			FROM task_approvals a JOIN tasks t ON t.id = a.task_id
-			WHERE a.id = $3 AND a.status = ANY($1) AND t.status = ANY($2) FOR UPDATE`,
-			pq.Array(domain.ZustimmungNoetig), pq.Array(domain.VorDerEntscheidung), beteiligungID, wer).
-			Scan(&taskID, &antwort.Stelle, &antwort.Wer, &bisher, &bisherigerKommentar)
+			SELECT role, COALESCE(NULLIF($3, ''), email, ''), status, COALESCE(comment, '')
+			FROM task_approvals WHERE id = $1 AND status = ANY($2) FOR UPDATE`,
+			beteiligungID, pq.Array(domain.ZustimmungNoetig), wer).
+			Scan(&antwort.Stelle, &antwort.Wer, &bisher, &bisherigerKommentar)
 		if err != nil {
 			return 0, err
 		}

@@ -3,13 +3,17 @@
      noch bei anderen? Material 3 „Liste und Detail": links die Liste nach Termin
      gruppiert, rechts der gewählte Antrag; am Handy nacheinander. Erledigtes
      verschwindet von selbst; nachschlagen lässt es sich im Reiter „Alle".
+     Der offene Antrag bleibt stehen, auch wenn ihn gerade jemand anderes entscheidet.
      Kopf und Reiter trägt AntraegeSeite.svelte. -->
 <script lang="ts">
     import { onMount } from "svelte";
     import { page } from "$app/state";
     import { goto } from "$app/navigation";
     import Icon from "#lib/components/ui/Icon.svelte";
+    import AntragFehlt from "#lib/components/antraege/AntragFehlt.svelte";
+    import { gewaehlterAntrag } from "#lib/state/gewaehlterAntrag.svelte.ts";
     import { inboxState } from "#lib/state/inboxState.svelte.ts";
+    import { TaskStatus } from "#lib/types/domain.ts";
     import InboxRow from "./InboxRow.svelte";
     import InboxDetail from "./InboxDetail.svelte";
     import Leerzustand from "#lib/components/ui/Leerzustand.svelte";
@@ -21,27 +25,24 @@
 
     const gruppen = $derived(nachDringlichkeit(inboxState.decide));
     const gewaehlteId = $derived(Number(page.url.searchParams.get("antrag")) || null);
-    const gewaehlt = $derived(
-        gewaehlteId === null
-            ? null
-            : (inboxState.decide.find((t) => t.id === gewaehlteId) ??
-                  inboxState.pending.find((t) => t.id === gewaehlteId) ??
-                  null),
-    );
+    const gewaehlt = gewaehlterAntrag(() => ({
+        id: gewaehlteId,
+        liste: [...inboxState.decide, ...inboxState.pending],
+        geladen: inboxState.loaded,
+    }));
+
     // In der Reihenfolge, in der die Liste sie zeigt – für „nächster Antrag".
     const reihenfolge = $derived([...gruppen.flatMap((g) => g.tasks), ...inboxState.pending]);
 
-    function waehle(id: number | null): void {
-        goto(id === null ? "?" : `?antrag=${id}`, { reset: false });
-    }
+    const waehle = (id: number | null) => goto(id === null ? "?" : `?antrag=${id}`, { reset: false });
 
     // Nach einer Entscheidung gleich den nächsten Antrag zeigen – wie beim
-    // Abarbeiten eines Posteingangs.
-    function entschieden(id: number): void {
+    // Abarbeiten eines Posteingangs. Wieder geöffnet bleibt er stehen.
+    async function entschieden(id: number, status: TaskStatus): Promise<void> {
+        if (status === TaskStatus.Open) return inboxState.refresh();
         const i = reihenfolge.findIndex((t) => t.id === id);
-        const naechster = reihenfolge[i + 1] ?? reihenfolge[i - 1] ?? null;
+        await waehle((reihenfolge[i + 1] ?? reihenfolge[i - 1])?.id ?? null);
         inboxState.remove(id);
-        waehle(naechster && naechster.id !== id ? naechster.id : null);
     }
 </script>
 
@@ -49,7 +50,7 @@
     <!-- Liste -->
     <section
         class="min-h-0 w-full overflow-y-auto px-2 py-3 lg:w-[26rem] lg:shrink-0 lg:border-r lg:border-outline-variant/40 xl:w-[30rem]
-            {gewaehlt ? 'hidden lg:block' : ''}"
+            {gewaehlt.antrag || gewaehlt.fehlt ? 'hidden lg:block' : ''}"
         aria-label="Anträge im Eingang"
     >
         {#if inboxState.error && !inboxState.loaded}
@@ -114,19 +115,13 @@
     </section>
 
     <!-- Detail -->
-    <section class="min-h-0 flex-1 overflow-y-auto {gewaehlt ? '' : 'hidden lg:block'}" aria-label="Gewählter Antrag">
-        {#if gewaehlt}
-            {#key gewaehlt.id}
-                <InboxDetail task={gewaehlt} ondecided={entschieden} onchanged={() => inboxState.refresh()} />
+    <section class="min-h-0 flex-1 overflow-y-auto {gewaehlt.antrag || gewaehlt.fehlt ? '' : 'hidden lg:block'}" aria-label="Gewählter Antrag">
+        {#if gewaehlt.antrag}
+            {#key gewaehlt.antrag.id}
+                <InboxDetail task={gewaehlt.antrag} ondecided={entschieden} onchanged={() => inboxState.refresh()} />
             {/key}
-        {:else if gewaehlteId !== null && inboxState.loaded}
-            <Leerzustand
-                icon="inbox"
-                titel="Dieser Antrag liegt nicht mehr im Eingang."
-                hinweis="Vermutlich ist er schon entschieden. Nachschlagen lässt er sich im Reiter „Alle“."
-            >
-                <a href="?reiter=alle&antrag={gewaehlteId}" class="btn-tonal btn-sm no-underline">Im Reiter „Alle“ suchen</a>
-            </Leerzustand>
+        {:else if gewaehlt.fehlt}
+            <AntragFehlt liste="?" />
         {:else}
             <Leerzustand
                 icon="left_click"

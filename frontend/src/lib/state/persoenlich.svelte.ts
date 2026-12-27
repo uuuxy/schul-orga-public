@@ -46,10 +46,15 @@ class Persoenlich {
         this.freigaben = [];
         this.phase = null;
         void this.laden();
-        // Ohne Antwort fehlt eben der Hinweis auf die Planung.
-        planung.phasenstand().then((p) => (this.phase = p)).catch(() => undefined);
-        return neuLadenBei('antrag_geaendert', this.laden);
+        void this.#phaseLaden();
+        const abmelden = [neuLadenBei('antrag_geaendert', this.laden), neuLadenBei('planungsstand', this.#phaseLaden)];
+        return () => abmelden.forEach((ab) => ab());
     }
+
+    /** Ohne Antwort fehlt eben der Hinweis auf die Planung. */
+    #phaseLaden = async (): Promise<void> => {
+        this.phase = await planung.phasenstand().catch(() => this.phase);
+    };
 }
 
 export const persoenlich = new Persoenlich();

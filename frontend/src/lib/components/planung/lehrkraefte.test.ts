@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { Wish } from '#lib/models/api.gen.ts';
 import { auslastungKlasse, lehrkraefteFuer } from './lehrkraefte';
 import { lehrkraft, wunsch } from '../../../test/planung';
 
@@ -6,14 +7,13 @@ const alle = ['WEB', 'ADL', 'MUE', 'KLE'].map((k) => ({ ...lehrkraft(k, { nachna
 
 describe('lehrkraefteFuer', () => {
     it('stellt voran, wer sich die Zelle wünscht, nach der Stufe', () => {
-        const wuensche = [wunsch('WEB', 1), wunsch('MUE', 2), wunsch('KLE', 1, 2)];
-        const kuerzel = (zelle: { classId: number; subjectId: string } | null, suche = '') => lehrkraefteFuer(alle, wuensche, zelle, suche).map((l) => `${l.kuerzel}${l.stufe ?? ''}`);
-        expect(kuerzel({ classId: 1, subjectId: 'M' })).toEqual(['WEB1', 'MUE2', 'ADL', 'KLE']);
-        expect(kuerzel(null)).toEqual(['ADL', 'KLE', 'MUE', 'WEB']);
-        expect(kuerzel(null, ' ue ')).toEqual(['MUE']);
+        const kuerzel = (wuensche: Wish[], suche = '') => lehrkraefteFuer(alle, wuensche, suche).map((l) => `${l.kuerzel}${l.stufe ?? ''}`);
+        expect(kuerzel([wunsch('MUE', 2), wunsch('WEB', 1)])).toEqual(['WEB1', 'MUE2', 'ADL', 'KLE']);
+        expect(kuerzel([])).toEqual(['ADL', 'KLE', 'MUE', 'WEB']);
+        expect(kuerzel([], ' ue ')).toEqual(['MUE']);
         // Auch der Name zählt, der Teil der Adresse nach dem @ nicht: Er ist bei allen derselbe.
-        expect(kuerzel(null, 'adler')).toEqual(['ADL']);
-        expect(kuerzel(null, 'schule')).toEqual([]);
+        expect(kuerzel([], 'adler')).toEqual(['ADL']);
+        expect(kuerzel([], 'schule')).toEqual([]);
     });
 });
 

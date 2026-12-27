@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '#lib/api/errors.ts';
 import type { Wish } from '#lib/models/api.gen.ts';
 import { wunsch } from '../../test/planung';
-import { eingefuegt, eintraege } from './eintraege';
+import { eingefuegt, eintraege, gleichbleibend, jeZelle } from './eintraege';
 import { toastState } from './toastState.svelte';
 
 /** Eine Antwort des Servers, die erst kommt, wenn der Test sie schickt. */
@@ -72,5 +72,33 @@ describe('eintraege', () => {
         await e.entfernen(b.id, () => Promise.reject(abgelehnt(404)), 'Nicht gelöscht.');
         expect(stand()).toEqual(['MUE1']);
         expect(toastState.addToast).toHaveBeenCalledTimes(1);
+    });
+});
+
+// Die Matrix hat über tausend Zellen: Zeichnete jeder neue Wunsch alle neu, stünde sie kurz vor der Frist still.
+describe('jeZelle', () => {
+    it('gibt nur der Zelle eine neue Liste, in der sich etwas geändert hat', () => {
+        const ordne = jeZelle<Wish>();
+        const alt = [wunsch('MUE', 1, 1), wunsch('WEB', 1, 2)];
+        const vorher = ordne(alt);
+        expect(vorher(1, 'M')).toEqual([alt[0]]);
+        expect(vorher(3, 'M')).toEqual([]);
+
+        const neu = wunsch('KLE', 2, 1);
+        const nachher = ordne(eingefuegt(alt, neu));
+        expect(nachher(1, 'M')).toEqual([alt[0], neu]);
+        expect(nachher(2, 'M')).toBe(vorher(2, 'M'));
+        expect(nachher(3, 'M')).toBe(vorher(3, 'M'));
+        expect(ordne([alt[1]])(1, 'M')).toEqual([]);
+    });
+});
+
+describe('gleichbleibend', () => {
+    it('liefert die alte Liste, solange dasselbe in derselben Reihenfolge darin steht', () => {
+        const liste = gleichbleibend<string>();
+        const erste = liste(['a', 'b']);
+        expect(liste(['a', 'b'])).toBe(erste);
+        expect(liste(['b', 'a'])).toEqual(['b', 'a']);
+        expect(liste(['b'])).toEqual(['b']);
     });
 });

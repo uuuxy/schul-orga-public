@@ -66,15 +66,15 @@ func TestArchiveTask_Antworten(t *testing.T) {
 	}
 }
 
-func TestArchiveTasks_ZaehltNurArchivierte(t *testing.T) {
+func TestArchiveTasks_NenntWasNichtInsArchivKam(t *testing.T) {
 	m := &store.MockStore{
-		// Von drei Nummern liegt nur die zweite danach im Archiv.
+		// Von drei Nummern liegt nur die zweite danach im Archiv: Die erste ist inzwischen wieder offen.
 		ArchiveTasksFunc: func(_ context.Context, ids []int) ([]int, error) { return ids[1:2], nil },
 	}
 	w := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, "/tasks/archive", strings.NewReader(`{"ids":[1,2,987654]}`))
 	archivRouter(m).ServeHTTP(w, req)
-	if w.Code != http.StatusOK || strings.TrimSpace(w.Body.String()) != `{"archived":1}` {
-		t.Errorf("Antwort %d %s, erwartet 200 {\"archived\":1}", w.Code, w.Body)
+	if erwartet := `{"updated":1,"anders":[1,987654]}`; w.Code != http.StatusOK || strings.TrimSpace(w.Body.String()) != erwartet {
+		t.Errorf("Antwort %d %s, erwartet 200 %s", w.Code, w.Body, erwartet)
 	}
 }

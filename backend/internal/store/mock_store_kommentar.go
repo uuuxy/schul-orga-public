@@ -6,13 +6,13 @@ import "context"
 // MockStore). Kommentare stehen im Verlauf für alle Beteiligten, Notizen bleiben bei der
 // Schulleitung.
 type KommentarMock struct {
-	UpdateTaskNotesFunc    func(ctx context.Context, id int, notes string) error
+	UpdateTaskNotesFunc    func(ctx context.Context, id int, vorher, notes string) error
 	KommentarSchreibenFunc func(ctx context.Context, taskID int, stelle, text, wer string) error
 }
 
-func (m *KommentarMock) UpdateTaskNotes(ctx context.Context, id int, notes string) error {
+func (m *KommentarMock) UpdateTaskNotes(ctx context.Context, id int, vorher, notes string) error {
 	if m.UpdateTaskNotesFunc != nil {
-		return m.UpdateTaskNotesFunc(ctx, id, notes)
+		return m.UpdateTaskNotesFunc(ctx, id, vorher, notes)
 	}
 	return nil
 }

@@ -25,6 +25,8 @@ const (
 	Antraege = "antraege"
 	// AntragGeaendert: ein Antrag, an dem die Person beteiligt ist.
 	AntragGeaendert = "antrag_geaendert"
+	// Planungsstand: Die Abfrage der Einsatzwünsche, ihre Frist oder die Veröffentlichung hat sich geändert.
+	Planungsstand = "planungsstand"
 	// Klassen: Die Klassen eines Schuljahrs haben sich geändert. Offene Matrizen laden neu.
 	Klassen = "klassen"
 	// Wunsch und Zuteilung der Planung, gespeichert oder gelöscht.

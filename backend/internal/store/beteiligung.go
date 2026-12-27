@@ -57,20 +57,13 @@ func offeneAntworten(approvals []domain.TaskApproval) int {
 // mitStand führt eine Änderung an den Beteiligungen eines Antrags aus und leitet danach in
 // derselben Transaktion seinen Stand neu ab.
 func (s *Store) mitStand(ctx context.Context, aendern func(tx *sql.Tx) (taskID int, err error)) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
-
-	taskID, err := aendern(tx)
-	if err != nil {
-		return err
-	}
-	if err := standAusBeteiligungen(ctx, tx, taskID); err != nil {
-		return err
-	}
-	return tx.Commit()
+	return s.inTransaktion(ctx, func(tx *sql.Tx) error {
+		taskID, err := aendern(tx)
+		if err != nil {
+			return err
+		}
+		return standAusBeteiligungen(ctx, tx, taskID)
+	})
 }
 
 // beteiligen speichert eine Beteiligung, vom Link nur den Hash, und vermerkt die Anfrage im
@@ -113,11 +106,11 @@ func herausnehmen(ctx context.Context, tx *sql.Tx, taskID int, rolle, wer string
 }
 
 // vorDerEntscheidung sperrt den Antrag bis zum Ende der Transaktion und meldet
-// domain.ErrNotEditable, wenn inzwischen entschieden ist: Stellen werden vorher beteiligt und
-// entfernt (domain.RechtBeteiligen), danach nähme ihr Link keine Antwort mehr an.
+// domain.ErrNotEditable, wenn inzwischen entschieden ist: Geändert wird er vorher, und Stellen werden
+// vorher beteiligt und entfernt (domain.RechtBeteiligen), danach nähme ihr Link keine Antwort mehr an.
 func vorDerEntscheidung(ctx context.Context, tx *sql.Tx, taskID int) error {
 	var offen bool
-	if err := tx.QueryRowContext(ctx, "SELECT status = ANY($2) FROM tasks WHERE id = $1 FOR UPDATE",
+	if err := tx.QueryRowContext(ctx, "SELECT status = ANY($2) AND archived_at IS NULL FROM tasks WHERE id = $1 FOR UPDATE",
 		taskID, pq.Array(domain.VorDerEntscheidung)).Scan(&offen); err != nil {
 		return err
 	}

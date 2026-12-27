@@ -3,6 +3,7 @@
 package tasks
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -56,15 +57,22 @@ func alsStelle(p domain.Person, antrag *domain.Task) string {
 	return b.Stellen[0].Role
 }
 
-// NotizenSpeichern: PATCH /tasks/{id}/notes.
+// NotizenSpeichern: PATCH /tasks/{id}/notes. Vorher ist der Text, der beim Schreiben dastand: Hat
+// inzwischen jemand anderes etwas notiert, geht es nicht verloren.
 func (h *Handler) NotizenSpeichern(w http.ResponseWriter, r *http.Request) {
 	eingabe, ok := common.Lies[struct {
-		Notes string `json:"notes"`
+		Vorher string `json:"vorher"`
+		Notes  string `json:"notes"`
 	}](w, r)
 	if !ok {
 		return
 	}
-	if err := h.store.UpdateTaskNotes(r.Context(), AntragAus(r).ID, eingabe.Notes); err != nil {
+	err := h.store.UpdateTaskNotes(r.Context(), AntragAus(r).ID, eingabe.Vorher, eingabe.Notes)
+	if errors.Is(err, domain.ErrInzwischenAnders) {
+		common.RespondError(w, http.StatusConflict, "Jemand anderes hat inzwischen etwas notiert. Bitte laden Sie die Seite neu.")
+		return
+	}
+	if err != nil {
 		common.Gescheitert(w, err, "Die Notizen konnten nicht gespeichert werden.")
 		return
 	}

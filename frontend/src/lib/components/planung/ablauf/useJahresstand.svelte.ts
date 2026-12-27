@@ -3,14 +3,15 @@
  * Klassen): laden, beim Wechsel des Jahres neu laden und nach jedem Schritt den neuen Stand holen.
  */
 import { untrack } from "svelte";
-import { fehlertext } from "#lib/api/errors.ts";
+import { ApiError, fehlertext } from "#lib/api/errors.ts";
 import { toastState } from "#lib/state/toastState.svelte.ts";
 import { uiState } from "#lib/state/uiState.svelte.ts";
 
 /** Was ein Dialog braucht, um seinen Schritt auszuführen. */
 export interface Steuerung {
     readonly arbeitet: boolean;
-    /** true, wenn es geklappt hat. Die Meldung steht in der Snackbar, ein Fehler auch. */
+    /** true, wenn der Schritt getan ist, auch wenn jemand anderes schneller war (409): Dann steht der neue
+     *  Stand da. Die Meldung steht in der Snackbar, ein Fehler auch. */
     ausfuehren: <A>(schritt: () => Promise<A>, meldung: (antwort: A) => string) => Promise<boolean>;
 }
 
@@ -48,7 +49,9 @@ export function useJahresstand<T>(holen: (jahr: string) => Promise<T>) {
             return true;
         } catch (e) {
             toastState.addToast(fehlertext(e, "Das hat nicht geklappt."), "error");
-            return false;
+            if (!ApiError.isConflict(e)) return false;
+            await laden();
+            return true;
         } finally {
             arbeitet = false;
         }

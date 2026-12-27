@@ -25,35 +25,54 @@ func statusRouter(m *store.MockStore) http.Handler {
 	return r
 }
 
-func TestUpdateTaskStatus_ZurueckgezogenGibt409(t *testing.T) {
-	m := &store.MockStore{
-		GetTaskByIDFunc: func(context.Context, int) (*domain.Task, error) {
-			return &domain.Task{ID: 3, Status: domain.StatusWithdrawn}, nil
-		},
-		UpdateTaskStatusFunc: func(context.Context, int, domain.TaskStatus, string, string) error {
-			return fmt.Errorf("UpdateTaskStatus: %w", domain.ErrWithdrawn)
-		},
-	}
-	w := httptest.NewRecorder()
-	statusRouter(m).ServeHTTP(w, httptest.NewRequest(http.MethodPatch, "/tasks/3/status", strings.NewReader(`{"status":"Approved"}`)))
-	if w.Code != http.StatusConflict {
-		t.Errorf("Status %d, erwartet 409: %s", w.Code, w.Body)
+// Hat die Lehrkraft inzwischen zurückgezogen oder jemand anderes entschieden, bleibt es dabei, und die
+// Schulleitung erfährt es. Wie der Antrag aussah, als sie entschied, sagt bisher.
+func TestUpdateTaskStatus_InzwischenGibt409(t *testing.T) {
+	for grund, satz := range map[error]string{
+		domain.ErrWithdrawn:        "zurückgezogen",
+		domain.ErrInzwischenAnders: "Jemand anderes hat den Antrag inzwischen entschieden",
+	} {
+		var gesehen domain.TaskStatus
+		m := &store.MockStore{
+			GetTaskByIDFunc: func(context.Context, int) (*domain.Task, error) {
+				return &domain.Task{ID: 3, Status: domain.StatusOpen}, nil
+			},
+			UpdateTaskStatusFunc: func(_ context.Context, _ int, bisher, _ domain.TaskStatus, _, _ string) error {
+				gesehen = bisher
+				return fmt.Errorf("UpdateTaskStatus: %w", grund)
+			},
+		}
+		w := httptest.NewRecorder()
+		statusRouter(m).ServeHTTP(w, httptest.NewRequest(http.MethodPatch, "/tasks/3/status", strings.NewReader(`{"bisher":"PendingApproval","status":"Approved"}`)))
+		if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), satz) || gesehen != domain.StatusPendingApproval {
+			t.Errorf("%v: Antwort %d %s, gesehen %q", grund, w.Code, w.Body, gesehen)
+		}
 	}
 }
 
-// Die Sammel-Entscheidung meldet nur die Anträge, die sich geändert haben. Mails schickt sie
-// keine: Sie folgen aus dem Verlauf, und nur geänderte Anträge bekommen ein Ereignis.
+// Die Sammel-Entscheidung meldet, wie viele Anträge sich geändert haben und welche inzwischen anders
+// dastehen. Mails schickt sie keine: Sie folgen aus dem Verlauf, und nur geänderte Anträge bekommen
+// ein Ereignis. Ohne Anträge ist die Anfrage falsch, etwa aus einem Fenster von vor einem Update.
 func TestUpdateTasksStatus_NurGeaenderte(t *testing.T) {
+	var gesehen map[int]domain.TaskStatus
 	m := &store.MockStore{
-		// Von 1, 2, 3 ändert sich nur 2 (etwa weil 1 und 3 zurückgezogen sind).
-		UpdateTasksStatusFunc: func(_ context.Context, ids []int, _ domain.TaskStatus, _, _ string) ([]int, error) {
-			return []int{2}, nil
+		UpdateTasksStatusFunc: func(_ context.Context, bisher map[int]domain.TaskStatus, _ domain.TaskStatus, _, _ string) (geaendert, anders []int, err error) {
+			gesehen = bisher
+			return []int{2}, []int{1, 3}, nil
 		},
 	}
-	w := httptest.NewRecorder()
-	statusRouter(m).ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/tasks/status", strings.NewReader(`{"ids":[1,2,3],"status":"Approved"}`)))
-	if w.Code != http.StatusOK || strings.TrimSpace(w.Body.String()) != `{"updated":1}` {
-		t.Errorf("Antwort %d %s, erwartet 200 {\"updated\":1}", w.Code, w.Body)
+	for anfrage, erwartet := range map[string]string{
+		`{"antraege":{"1":"Open","2":"PendingApproval","3":"Rejected"},"status":"Approved"}`: `{"updated":1,"anders":[1,3]}`,
+		`{"ids":[1,2,3],"status":"Approved"}`:                                                `{"error":"Es ist kein Antrag ausgewählt. Bitte laden Sie die Seite neu."}`,
+	} {
+		w := httptest.NewRecorder()
+		statusRouter(m).ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/tasks/status", strings.NewReader(anfrage)))
+		if got := strings.TrimSpace(w.Body.String()); got != erwartet {
+			t.Errorf("%s: %d %s, erwartet %s", anfrage, w.Code, got, erwartet)
+		}
+	}
+	if len(gesehen) != 3 || gesehen[2] != domain.StatusPendingApproval || gesehen[3] != domain.StatusRejected {
+		t.Errorf("an den Store: %v", gesehen)
 	}
 }
 
@@ -64,7 +83,7 @@ func TestUpdateTaskStatus_UnveraendertOhneMail(t *testing.T) {
 		GetTaskByIDFunc: func(context.Context, int) (*domain.Task, error) {
 			return &domain.Task{ID: 3, Status: domain.StatusApproved, RequestorEmail: "lk@schule.test"}, nil
 		},
-		UpdateTaskStatusFunc: func(context.Context, int, domain.TaskStatus, string, string) error {
+		UpdateTaskStatusFunc: func(context.Context, int, domain.TaskStatus, domain.TaskStatus, string, string) error {
 			return fmt.Errorf("UpdateTaskStatus: %w", domain.ErrUnveraendert)
 		},
 	}

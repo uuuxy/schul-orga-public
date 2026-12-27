@@ -64,9 +64,9 @@ func TestVerlauf_VonAnfangBisEnde(t *testing.T) {
 	pruefe(t, s.DeleteTaskApproval(ctx, id, "Technik", sl))
 	pruefe(t, s.DeleteTaskApproval(ctx, id, "Technik", sl)) // schon weg: kein zweiter Eintrag
 	pruefe(t, antwortZumLink(s, ctx, "link-Zweigleitung", domain.StatusApproved, ""))
-	pruefe(t, s.UpdateTaskStatus(ctx, id, domain.StatusApproved, "", sl))
-	pruefe(t, s.UpdateTaskStatus(ctx, id, domain.StatusRejected, "Halle belegt", sl))
-	pruefe(t, s.UpdateTaskStatus(ctx, id, domain.StatusOpen, "", sl))
+	pruefe(t, s.UpdateTaskStatus(ctx, id, domain.StatusOpen, domain.StatusApproved, "", sl))
+	pruefe(t, s.UpdateTaskStatus(ctx, id, domain.StatusApproved, domain.StatusRejected, "Halle belegt", sl))
+	pruefe(t, s.UpdateTaskStatus(ctx, id, domain.StatusRejected, domain.StatusOpen, "", sl))
 
 	erwartet := "eingereicht (lehrkraft@schule.test) | angefragt Zweigleitung | angefragt Hausmeister | informiert Presse" +
 		" | angefragt Technik (sl@schule.test) | einwand Hausmeister: Halle belegt (hausmeister@schule.test)" +
@@ -103,15 +103,15 @@ func TestVerlauf_NurWasSichAendert(t *testing.T) {
 	ctx := context.Background()
 	genehmigt := antragMitStellen(t, s)
 	offen := antragMitStellen(t, s)
-	pruefe(t, s.UpdateTaskStatus(ctx, genehmigt, domain.StatusApproved, "", ""))
-	if err := s.UpdateTaskStatus(ctx, genehmigt, domain.StatusApproved, "", ""); !errors.Is(err, domain.ErrUnveraendert) {
+	pruefe(t, s.UpdateTaskStatus(ctx, genehmigt, domain.StatusOpen, domain.StatusApproved, "", ""))
+	if err := s.UpdateTaskStatus(ctx, genehmigt, domain.StatusOpen, domain.StatusApproved, "", ""); !errors.Is(err, domain.ErrUnveraendert) {
 		t.Errorf("zweites Genehmigen: %v, erwartet domain.ErrUnveraendert", err)
 	}
-	if err := s.UpdateTaskStatus(ctx, offen, domain.StatusOpen, "", ""); !errors.Is(err, domain.ErrUnveraendert) {
+	if err := s.UpdateTaskStatus(ctx, offen, domain.StatusOpen, domain.StatusOpen, "", ""); !errors.Is(err, domain.ErrUnveraendert) {
 		t.Errorf("Unentschiedenes wieder öffnen: %v, erwartet domain.ErrUnveraendert", err)
 	}
 
-	geaendert, err := s.UpdateTasksStatus(ctx, []int{genehmigt, offen}, domain.StatusApproved, "", "")
+	geaendert, _, err := s.UpdateTasksStatus(ctx, wieGesehen(t, s, genehmigt, offen), domain.StatusApproved, "", "")
 	if err != nil || len(geaendert) != 1 || geaendert[0] != offen {
 		t.Errorf("gesammelt geändert: %v %v, erwartet nur %d", geaendert, err, offen)
 	}
@@ -126,7 +126,7 @@ func TestVerlauf_Zurueckgezogen(t *testing.T) {
 	s := NewTestStore(t)
 	id := antragMitStellen(t, s, stelle("Technik", domain.StatusPendingApproval))
 	ctx := context.Background()
-	pruefe(t, s.UpdateTaskStatus(ctx, id, domain.StatusWithdrawn, "", "Lehrkraft@schule.test"))
+	pruefe(t, s.UpdateTaskStatus(ctx, id, domain.StatusOpen, domain.StatusWithdrawn, "", "Lehrkraft@schule.test"))
 	if got := verlaufAls(verlaufVon(t, s, id)); got != "eingereicht (lehrkraft@schule.test) | angefragt Technik | zurueckgezogen (Lehrkraft@schule.test)" {
 		t.Errorf("Verlauf: %s", got)
 	}
@@ -134,13 +134,13 @@ func TestVerlauf_Zurueckgezogen(t *testing.T) {
 		t.Errorf("liegt nicht im Archiv: %+v %v", a, err)
 	}
 	for ziel, will := range map[domain.TaskStatus]error{domain.StatusApproved: domain.ErrWithdrawn, domain.StatusWithdrawn: domain.ErrWithdrawn} {
-		if err := s.UpdateTaskStatus(ctx, id, ziel, "", ""); !errors.Is(err, will) {
+		if err := s.UpdateTaskStatus(ctx, id, domain.StatusOpen, ziel, "", ""); !errors.Is(err, will) {
 			t.Errorf("danach %s: %v, erwartet %v", ziel, err, will)
 		}
 	}
 	entschieden := antragMitStellen(t, s)
-	pruefe(t, s.UpdateTaskStatus(ctx, entschieden, domain.StatusApproved, "", ""))
-	if err := s.UpdateTaskStatus(ctx, entschieden, domain.StatusWithdrawn, "", ""); !errors.Is(err, domain.ErrNotEditable) {
+	pruefe(t, s.UpdateTaskStatus(ctx, entschieden, domain.StatusOpen, domain.StatusApproved, "", ""))
+	if err := s.UpdateTaskStatus(ctx, entschieden, domain.StatusOpen, domain.StatusWithdrawn, "", ""); !errors.Is(err, domain.ErrNotEditable) {
 		t.Errorf("Entschiedenes zurückgezogen: %v, erwartet domain.ErrNotEditable", err)
 	}
 }
@@ -170,7 +170,7 @@ func TestVerlauf_Kommentar(t *testing.T) {
 	sl := "sl@schule.test"
 	id := antragMitStellen(t, s)
 	pruefe(t, s.KommentarSchreiben(ctx, id, "", "Bitte Raum 204 nehmen.", sl))
-	pruefe(t, s.UpdateTaskStatus(ctx, id, domain.StatusApproved, "", sl))
+	pruefe(t, s.UpdateTaskStatus(ctx, id, domain.StatusOpen, domain.StatusApproved, "", sl))
 	pruefe(t, s.KommentarSchreiben(ctx, id, "", "Schlüssel beim Hausmeister.", sl))
 
 	erwartet := "eingereicht (lehrkraft@schule.test) | kommentar: Bitte Raum 204 nehmen. (sl@schule.test)" +

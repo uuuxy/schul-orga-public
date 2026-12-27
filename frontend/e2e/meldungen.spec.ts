@@ -74,7 +74,7 @@ test('Entscheiden und Wiederöffnen erfahren Lehrkraft und Stellen', async ({ br
     await lehrkraft.goto(`/meine-antraege?antrag=${id}`);
     await expect(lehrkraft.getByRole('listitem').filter({ hasText: titel })).toHaveAttribute('aria-current', 'true');
 
-    await schreiben(schulleitung, 'patch', `/api/tasks/${id}/status`, { status: 'Open' });
+    await schreiben(schulleitung, 'patch', `/api/tasks/${id}/status`, { bisher: 'Approved', status: 'Open' });
     await mailMit(id, 'mueller@schule.test', 'Die Schulleitung hat Ihren Antrag wieder geöffnet, er wird neu entschieden.');
     await mailMit(id, hausmeister, 'Bis dahin können Sie Ihre Antwort geben oder ändern.');
 });

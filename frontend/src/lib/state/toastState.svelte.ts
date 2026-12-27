@@ -11,11 +11,14 @@ export type Toast = {
     type: "error" | "success" | "info" | "warning";
 };
 
+/** M3: vier bis zehn Sekunden. Ein langer Satz steht länger da, damit man ihn zu Ende lesen kann. */
+const lesezeit = (text: string): number => Math.min(10_000, Math.max(5000, 70 * text.length));
+
 function createToastState() {
     let aktuell: Toast | null = $state(null);
     let timer: ReturnType<typeof setTimeout> | undefined;
 
-    function addToast(message: string, type: Toast["type"] = "error", duration = 5000) {
+    function addToast(message: string, type: Toast["type"] = "error", duration = lesezeit(message)) {
         clearTimeout(timer);
         const id = crypto.randomUUID();
         aktuell = { id, message, type };

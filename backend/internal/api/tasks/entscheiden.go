@@ -12,10 +12,21 @@ import (
 	"schul-orga/backend/internal/domain"
 )
 
+// entscheidung: Status und Begründung, und wie der Antrag aussah, als die Schulleitung entschied. Bei
+// mehreren steht das in Antraege, zu jeder Nummer. Hat inzwischen jemand anderes entschieden, bleibt es
+// dabei (domain.ErrInzwischenAnders).
 type entscheidung struct {
-	IDs    []int             `json:"ids"` // nur bei mehreren
-	Status domain.TaskStatus `json:"status"`
-	Reason string            `json:"reason"`
+	Bisher   domain.TaskStatus         `json:"bisher"`
+	Antraege map[int]domain.TaskStatus `json:"antraege"`
+	Status   domain.TaskStatus         `json:"status"`
+	Reason   string                    `json:"reason"`
+}
+
+// sammelantwort: wie viele Anträge sich geändert haben, und welche so bleiben, weil sie inzwischen
+// anders dastehen.
+type sammelantwort struct {
+	Updated int   `json:"updated"`
+	Anders  []int `json:"anders"`
 }
 
 // entscheidungLesen schreibt selbst die Fehlerantwort. Genehmigt, abgelehnt und wieder offen setzt
@@ -36,9 +47,12 @@ func (h *Handler) Entscheiden(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	err := h.store.UpdateTaskStatus(r.Context(), AntragAus(r).ID, e.Status, e.Reason, auth.Adresse(r))
+	err := h.store.UpdateTaskStatus(r.Context(), AntragAus(r).ID, e.Bisher, e.Status, e.Reason, auth.Adresse(r))
 	switch {
 	case errors.Is(err, domain.ErrUnveraendert):
+	case errors.Is(err, domain.ErrInzwischenAnders):
+		common.RespondError(w, http.StatusConflict, "Jemand anderes hat den Antrag inzwischen entschieden oder wieder geöffnet. Bitte sehen Sie ihn sich noch einmal an.")
+		return
 	case errors.Is(err, domain.ErrWithdrawn):
 		common.RespondError(w, http.StatusConflict, "Die Lehrkraft hat den Antrag zurückgezogen. Er lässt sich nicht mehr entscheiden oder wieder öffnen.")
 		return
@@ -51,13 +65,17 @@ func (h *Handler) Entscheiden(w http.ResponseWriter, r *http.Request) {
 	common.Erledigt(w)
 }
 
-// MehrereEntscheiden: POST /tasks/status. Gemeldet wird nur, was sich wirklich geändert hat.
+// MehrereEntscheiden: POST /tasks/status.
 func (h *Handler) MehrereEntscheiden(w http.ResponseWriter, r *http.Request) {
 	e, ok := entscheidungLesen(w, r)
 	if !ok {
 		return
 	}
-	geaendert, err := h.store.UpdateTasksStatus(r.Context(), e.IDs, e.Status, e.Reason, auth.Adresse(r))
+	if len(e.Antraege) == 0 {
+		common.RespondError(w, http.StatusBadRequest, "Es ist kein Antrag ausgewählt. Bitte laden Sie die Seite neu.")
+		return
+	}
+	geaendert, anders, err := h.store.UpdateTasksStatus(r.Context(), e.Antraege, e.Status, e.Reason, auth.Adresse(r))
 	if err != nil {
 		common.Gescheitert(w, err, "Die Entscheidungen konnten nicht gespeichert werden.")
 		return
@@ -65,5 +83,5 @@ func (h *Handler) MehrereEntscheiden(w http.ResponseWriter, r *http.Request) {
 	if len(geaendert) > 0 {
 		h.Geaendert()
 	}
-	common.RespondJSON(w, http.StatusOK, map[string]int{"updated": len(geaendert)})
+	common.RespondJSON(w, http.StatusOK, sammelantwort{Updated: len(geaendert), Anders: anders})
 }

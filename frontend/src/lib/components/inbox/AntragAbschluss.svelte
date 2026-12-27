@@ -5,7 +5,7 @@
     import Icon from "#lib/components/ui/Icon.svelte";
     import { STATUS_LABELS, type Task } from "#lib/models/task.ts";
     import { TaskStatus, istOffen } from "#lib/types/domain.ts";
-    import { fehlertext } from "#lib/api/errors.ts";
+    import { ApiError, fehlertext } from "#lib/api/errors.ts";
     import { taskService } from "#lib/api/taskService.ts";
     import { toastState } from "#lib/state/toastState.svelte.ts";
     import EntscheidungsDialog from "#lib/components/antraege/EntscheidungsDialog.svelte";
@@ -30,13 +30,15 @@
     let entscheidung = $state<"Approved" | "Rejected" | null>(null);
     let laeuft = $state(false);
 
-    /** Führt eine Aktion aus; geht sie schief, sagt ein Hinweis den Grund. */
+    /** Führt eine Aktion aus; geht sie schief, sagt ein Hinweis den Grund. War jemand anderes schneller
+     *  (409), zeigt die Seite danach, was gilt; der Dialog bleibt offen und sagt es auch. */
     async function ausfuehren(aktion: () => Promise<void>, sonst: string): Promise<void> {
         laeuft = true;
         try {
             await aktion();
         } catch (e) {
             toastState.addToast(fehlertext(e, sonst), "error");
+            if (ApiError.isConflict(e)) onchanged();
         } finally {
             laeuft = false;
         }
@@ -46,7 +48,7 @@
         const status = entscheidung;
         if (!status) return Promise.resolve();
         return ausfuehren(async () => {
-            await taskService.updateStatus(task.id, status, text || undefined);
+            await taskService.updateStatus(task, status, text || undefined);
             const wort = status === TaskStatus.Approved ? "genehmigt" : "abgelehnt";
             toastState.addToast(`„${task.title}“ ${wort}`, "success");
             entscheidung = null;
@@ -56,7 +58,7 @@
 
     const wiederOeffnen = () =>
         ausfuehren(async () => {
-            await taskService.updateStatus(task.id, TaskStatus.Open);
+            await taskService.updateStatus(task, TaskStatus.Open);
             toastState.addToast(`„${task.title}“ liegt wieder im Eingang`, "success");
             ondecided(task.id, TaskStatus.Open);
         }, "Der Antrag konnte nicht wieder geöffnet werden.");

@@ -4,6 +4,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"time"
 
@@ -105,10 +106,16 @@ func (h *Handler) HandleVeroeffentlichen(w http.ResponseWriter, r *http.Request)
 	if !ok || !pruefeSchuljahr(w, a.SchoolYear) {
 		return
 	}
-	if err := h.store.Veroeffentliche(r.Context(), a.SchoolYear); err != nil {
+	err := h.store.Veroeffentliche(r.Context(), a.SchoolYear)
+	if errors.Is(err, domain.ErrInzwischenAnders) {
+		common.RespondError(w, http.StatusConflict, "Die Planung ist schon veröffentlicht. Es ging keine weitere E-Mail raus.")
+		return
+	}
+	if err != nil {
 		common.Gescheitert(w, err, "Die Planung konnte nicht veröffentlicht werden.")
 		return
 	}
+	h.planungsstandGeaendert()
 	titel := "Ihr Unterricht im Schuljahr " + a.SchoolYear
 	h.verschicke(w, r, a.Mail, a.SchoolYear, alle, mail.Nachricht{
 		Betreff: titel, Kopf: titel,
@@ -127,5 +134,6 @@ func (h *Handler) HandleZuruecknehmen(w http.ResponseWriter, r *http.Request) {
 		common.Gescheitert(w, err, "Die Veröffentlichung konnte nicht zurückgenommen werden.")
 		return
 	}
+	h.planungsstandGeaendert()
 	common.Erledigt(w)
 }

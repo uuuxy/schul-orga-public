@@ -167,6 +167,9 @@ services:
       - PORT=8080
       - ENV=production
       - TRUST_PROXY=true
+      # Ab hier räumt das Programm seinen Speicher häufiger auf. Ohne Angabe wüchse es, wenn alle
+      # zugleich arbeiten, bis an die Grenze unten (memory), und Docker beendete es.
+      - GOMEMLIMIT=600MiB
       # PostgreSQL Connection (uses internal Docker network)
       - POSTGRES_HOST=db
       - POSTGRES_PORT=5432

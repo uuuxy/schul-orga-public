@@ -44,7 +44,8 @@ func (h *Handler) GetMyTasks(w http.ResponseWriter, r *http.Request) {
 // (POST /api/tasks/{id}/withdraw). Wer das darf, hat Antragsrecht schon geprüft; der Store
 // sichert nur noch ab, dass inzwischen niemand entschieden hat.
 func (h *Handler) WithdrawMyTask(w http.ResponseWriter, r *http.Request) {
-	err := h.store.UpdateTaskStatus(r.Context(), AntragAus(r).ID, domain.StatusWithdrawn, "", auth.Adresse(r))
+	antrag := AntragAus(r)
+	err := h.store.UpdateTaskStatus(r.Context(), antrag.ID, antrag.Status, domain.StatusWithdrawn, "", auth.Adresse(r))
 	switch {
 	case errors.Is(err, domain.ErrNotEditable):
 		common.RespondError(w, http.StatusConflict, "Über den Antrag ist schon entschieden.")

@@ -2,7 +2,8 @@
  * antragSenden.svelte.ts – „Abschicken“ im Antragsformular: erst die Anhänge, dann der Antrag. Fehlt
  * die Verbindung, bleibt das Formular stehen und sendet von selbst, sobald sie wieder da ist.
  * Zweimal ankommen kann ein Antrag dabei nicht: Er trägt vom ersten Versuch an dieselbe Nummer
- * (einreichung, backend/internal/store/task_create.go).
+ * (einreichung, backend/internal/store/task_create.go). Beim Bearbeiten überschreibt niemand, was
+ * jemand anderes inzwischen gespeichert hat: Es kommt erst ins Formular (antragAbgleich.ts).
  */
 import { antragAendern } from '#lib/api/antragAendern.ts';
 import { ApiError, fehlertext } from '#lib/api/errors.ts';
@@ -15,6 +16,8 @@ export const PAUSE_MS = 10_000;
 
 export class AntragSenden {
     laeuft = $state(false);
+    /** Beim Bearbeiten: was inzwischen jemand anderes geändert hat und jetzt auch hier dasteht. */
+    inzwischen = $state.raw<string[] | null>(null);
     /** Was im Formular stand, als die Verbindung fehlte. */
     private offen = $state<string | null>(null);
     private uhr: ReturnType<typeof setTimeout> | undefined;
@@ -45,7 +48,7 @@ export class AntragSenden {
             this.offen = null;
             this.fertig();
         } catch (e) {
-            this.gescheitert(e, stand);
+            await this.gescheitert(e, stand);
         } finally {
             this.laeuft = false;
         }
@@ -83,15 +86,28 @@ export class AntragSenden {
         );
     }
 
-    private gescheitert(e: unknown, stand: string): void {
+    private async gescheitert(e: unknown, stand: string): Promise<void> {
         if (ApiError.ohneVerbindung(e)) {
             this.offen = stand;
             this.uhr = setTimeout(this.weiter, PAUSE_MS);
             return;
         }
         this.offen = null;
-        // 409: Einen Anhang hat der Server inzwischen weggeräumt; beim nächsten Versuch geht er neu hinauf.
-        if (ApiError.isConflict(e)) this.hochgeladen = new WeakMap();
+        if (ApiError.isConflict(e)) {
+            if (await this.nachgezogen()) return;
+            // Einen Anhang hat der Server inzwischen weggeräumt; beim nächsten Versuch geht er neu hinauf.
+            this.hochgeladen = new WeakMap();
+        }
         toastState.addToast(fehlertext(e, 'Das hat nicht geklappt. Bitte versuchen Sie es noch einmal.'), 'error');
+    }
+
+    /** War beim Bearbeiten jemand anderes schneller, kommt seine Fassung ins Formular. Gespeichert wird
+     *  erst, wenn die Person sie gesehen hat. */
+    private async nachgezogen(): Promise<boolean> {
+        const { antragId, fassung } = this.antrag;
+        const neu = antragId === null ? null : await antragAendern.laden(antragId).catch(() => null);
+        if (!neu || neu.fassung === fassung) return false;
+        this.inzwischen = this.antrag.uebernehmen(neu);
+        return true;
     }
 }

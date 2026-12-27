@@ -2,8 +2,11 @@ package store
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
+
+	"schul-orga/backend/internal/domain"
 )
 
 func TestAbfrage_FristBeendenPlanungsjahr(t *testing.T) {
@@ -58,6 +61,33 @@ func TestAbfrage_FristBeendenPlanungsjahr(t *testing.T) {
 	planungsjahr("26/27")
 }
 
+// Gestartet wird eine Abfrage einmal, danach ändert sich nur noch ihre Frist.
+func TestStarteAbfrage_NurEinmal(t *testing.T) {
+	s, ctx := NewTestStore(t), context.Background()
+	starten := func(tage int) func() error {
+		return func() error { return s.StarteAbfrage(ctx, "27/28", time.Now().AddDate(0, 0, tage)) }
+	}
+	schon := 0
+	for _, err := range zugleich(starten(7), starten(7), starten(7)) {
+		if errors.Is(err, domain.ErrInzwischenAnders) {
+			schon++
+		} else {
+			pruefe(t, err)
+		}
+	}
+	if a, err := s.GetAbfrage(ctx, "27/28"); err != nil || !a.Laeuft || schon != 2 {
+		t.Errorf("Abfrage %+v (%v), %d von 3 kamen zu spät, erwartet 2", a, err, schon)
+	}
+	pruefe(t, s.BeendeAbfrage(ctx, "27/28"))
+	if err := starten(9)(); !errors.Is(err, domain.ErrInzwischenAnders) {
+		t.Errorf("beendet und noch einmal gestartet: %v", err)
+	}
+	pruefe(t, s.OeffneAbfrage(ctx, "27/28", time.Now().AddDate(0, 0, 9)))
+	if a, _ := s.GetAbfrage(ctx, "27/28"); !a.Laeuft {
+		t.Error("wieder geöffnet läuft sie nicht")
+	}
+}
+
 func TestVeroeffentlichen(t *testing.T) {
 	s, ctx := NewTestStore(t), context.Background()
 	if err := s.OeffneAbfrage(ctx, "27/28", time.Now().AddDate(0, 0, 7)); err != nil {
@@ -70,6 +100,9 @@ func TestVeroeffentlichen(t *testing.T) {
 		if err := s.Veroeffentliche(ctx, jahr); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if err := s.Veroeffentliche(ctx, "27/28"); !errors.Is(err, domain.ErrInzwischenAnders) {
+		t.Fatalf("zum zweiten Mal veröffentlicht: %v", err)
 	}
 	if jahr, _ := s.GetVeroeffentlichtesJahr(ctx); jahr != "27/28" {
 		t.Fatalf("jüngstes veröffentlichtes Jahr %q, erwartet 27/28", jahr)

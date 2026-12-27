@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"schul-orga/backend/internal/api/live"
 	"schul-orga/backend/internal/config"
 	"schul-orga/backend/internal/domain"
 	"schul-orga/backend/internal/mail"
@@ -35,6 +36,13 @@ func neuerAbfragePruefstand() *abfragePruefstand {
 			{Lehrkraft: domain.Lehrkraft{Kuerzel: "ABC"}},
 			{Lehrkraft: fla, Einsatzwuensche: domain.Einsatzwuensche{AbgegebenAm: &abgegeben}},
 			{Lehrkraft: domain.Lehrkraft{Kuerzel: "PFL", Email: "pfl@schule.test"}}}, nil
+	}
+	p.store.StarteAbfrageFunc = func(_ context.Context, jahr string, frist time.Time) error {
+		if _, da := p.geoeffnet[jahr]; da {
+			return domain.ErrInzwischenAnders
+		}
+		p.geoeffnet[jahr] = frist
+		return nil
 	}
 	p.store.OeffneAbfrageFunc = func(_ context.Context, jahr string, frist time.Time) error {
 		p.geoeffnet[jahr] = frist
@@ -91,6 +99,23 @@ func TestStartAbfrage_LaedtAlleMitAdresseEin(t *testing.T) {
 	}
 }
 
+// Aus einem zweiten Fenster, das noch „Starten“ zeigt, bekommt niemand eine zweite Einladung.
+func TestStartAbfrage_NurEinmal(t *testing.T) {
+	p := neuerAbfragePruefstand()
+	body := abfrageBody(inTagen(10), "Bitte eintragen.", false)
+	if rr := schicke(p.h.HandleStartAbfrage, body); rr.Code != http.StatusOK || len(p.post) != 2 {
+		t.Fatalf("erster Start: %d %s, Post %v", rr.Code, rr.Body, p.post)
+	}
+	clear(p.post)
+	rr := schicke(p.h.HandleStartAbfrage, body)
+	if rr.Code != http.StatusConflict || !strings.Contains(rr.Body.String(), "schon gestartet") || len(p.post) != 0 {
+		t.Errorf("zweiter Start: %d %s, Post %v", rr.Code, rr.Body, p.post)
+	}
+	if rr := schicke(p.h.HandlePutFrist, abfrageBody(inTagen(20), "", false)); rr.Code != http.StatusOK || len(p.post) != 0 {
+		t.Errorf("neue Frist: %d %s, Post %v", rr.Code, rr.Body, p.post)
+	}
+}
+
 func TestStartAbfrage_LehntAb(t *testing.T) {
 	faelle := map[string]struct {
 		body            string
@@ -115,6 +140,29 @@ func TestStartAbfrage_LehntAb(t *testing.T) {
 		rr := schicke(p.h.HandleStartAbfrage, f.body)
 		if rr.Code != f.code || len(p.post) != 0 || len(p.geoeffnet) != 0 {
 			t.Errorf("%s: %d %s, Post %v, geöffnet %v", name, rr.Code, rr.Body, p.post, p.geoeffnet)
+		}
+	}
+}
+
+// Jeder Schritt meldet sich in den offenen Fenstern: Ein zweites zeigte sonst weiter „Starten“.
+func TestPlanungsstand_OffeneFensterErfahrenEs(t *testing.T) {
+	p := neuerAbfragePruefstand()
+	p.h.live = live.NeuerHub()
+	fenster, _ := p.h.live.Verbinden(domain.Person{Adresse: "zweites@schule.test"})
+	for name, handler := range map[string]http.HandlerFunc{
+		"starten": p.h.HandleStartAbfrage, "neue Frist": p.h.HandlePutFrist, "beenden": p.h.HandleBeendeAbfrage,
+		"veröffentlichen": p.h.HandleVeroeffentlichen, "zurücknehmen": p.h.HandleZuruecknehmen,
+	} {
+		if rr := schicke(handler, abfrageBody(inTagen(5), "", true)); rr.Code != http.StatusOK {
+			t.Fatalf("%s: %d %s", name, rr.Code, rr.Body)
+		}
+		select {
+		case e := <-fenster.Ereignisse():
+			if e.Art != live.Planungsstand {
+				t.Errorf("%s: Ereignis %q", name, e.Art)
+			}
+		default:
+			t.Errorf("%s: kein Ereignis", name)
 		}
 	}
 }

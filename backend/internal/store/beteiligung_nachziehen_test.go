@@ -26,12 +26,13 @@ func TestUpdateTask_StellenWechselnMit(t *testing.T) {
 	s := NewTestStore(t)
 	ctx := context.Background()
 	id := antragMitStellen(t, s, stelle("Gymnasium", domain.StatusPendingApproval))
-	lk := "lehrkraft@schule.test"
+	lk, fassung := "lehrkraft@schule.test", 0
 	aendern := func(klasse string, weg string, dazu domain.TaskApproval) {
 		t.Helper()
 		dazu.TaskID = id
-		pruefe(t, s.UpdateTask(ctx, domain.Task{ID: id, Title: "Tagesexkursion", Class: klasse}, nil,
+		pruefe(t, s.UpdateTask(ctx, domain.Task{ID: id, Title: "Tagesexkursion", Class: klasse, Fassung: fassung}, nil,
 			domain.Stellenwechsel{Weg: []string{weg}, Dazu: []domain.TaskApproval{dazu}}, domain.Ereignis{Wer: lk, Text: "Klasse"}))
+		fassung++
 	}
 
 	aendern("7R1", "Gymnasium", stelle("Realschule", domain.StatusPendingApproval))

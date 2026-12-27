@@ -33,7 +33,7 @@ class InboxState {
     start(): () => void {
         this.#zuhoerer += 1;
         if (this.#zuhoerer === 1) {
-            this.#abmelden = neuLadenBei('antraege', () => void this.refresh());
+            this.#abmelden = neuLadenBei('antraege', () => this.refresh());
             void this.refresh();
         }
         let abgemeldet = false;

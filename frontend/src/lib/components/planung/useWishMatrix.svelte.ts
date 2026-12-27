@@ -95,7 +95,6 @@ export function createWishMatrixLogic(opts: WishMatrixOptions) {
         logic,
         get filteredClasses() { return logic.filteredClasses; },
         get filteredSubjects() { return logic.filteredSubjects; },
-        get matrix() { return logic.matrix; },
 
         // UI state
         get isFullscreen() { return isFullscreen; },

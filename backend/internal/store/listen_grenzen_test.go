@@ -30,7 +30,7 @@ func TestEigeneListen_OffenesZuerst(t *testing.T) {
 	ctx := context.Background()
 	offen := antragMitStellen(t, s, stelle("Hausmeister", domain.StatusPendingApproval))
 	entschieden := antragMitStellen(t, s, stelle("Hausmeister", domain.StatusPendingApproval))
-	pruefe(t, s.UpdateTaskStatus(ctx, entschieden, domain.StatusApproved, "", "leitung@schule.test"))
+	pruefe(t, s.UpdateTaskStatus(ctx, entschieden, domain.StatusOpen, domain.StatusApproved, "", "leitung@schule.test"))
 
 	antraege, err := s.GetTasksByRequestor(ctx, "lehrkraft@schule.test", 1)
 	pruefe(t, err)

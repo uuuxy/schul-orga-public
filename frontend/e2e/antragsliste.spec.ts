@@ -51,6 +51,16 @@ test('„Weitere anzeigen“ führt bis zum letzten Antrag', async ({ browser })
     await expect(seite.getByRole('button', { name: 'Weitere anzeigen' })).toHaveCount(0);
 });
 
+test('Ein Link auf einen Antrag, den es nicht mehr gibt, sagt es und führt zur Liste', async ({ browser }) => {
+    const schulleitung = await person(browser, 'admin');
+    for (const adresse of ['/dashboard?antrag=999999', '/dashboard?reiter=alle&antrag=999999']) {
+        await schulleitung.goto(adresse);
+        await expect(schulleitung.getByText('Diesen Antrag gibt es nicht mehr')).toBeVisible();
+        await schulleitung.getByRole('link', { name: 'Zur Liste' }).click();
+        await expect(schulleitung.getByText('Diesen Antrag gibt es nicht mehr')).toHaveCount(0);
+    }
+});
+
 test('Mehrere Anträge auf einmal genehmigen, archivieren und im Archiv wiederfinden', async ({ browser }) => {
     const lehrkraft = await person(browser, 'mueller');
     const wort = einmalig('Sammlung');

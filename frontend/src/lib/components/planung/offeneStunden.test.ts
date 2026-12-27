@@ -31,15 +31,17 @@ describe("offene Stunden", () => {
 });
 
 describe("Zeilen und Spalten der Matrix", () => {
+    const nichts = () => false;
+
     it("zeigt nur Fächer, die in den sichtbaren Klassen Stunden haben, und nur Klassen, die eines davon haben", () => {
-        expect(mitStunden(klassen, [d, ch, gtab], stundenIn, [])).toEqual({ klassen, faecher: [d, ch] });
-        expect(mitStunden(klassen.slice(0, 2), [d, ch, gtab], stundenIn, []).faecher).toEqual([d]);
-        expect(mitStunden(klassen, [ch], stundenIn, [])).toEqual({ klassen: [klassen[2]], faecher: [ch] });
-        expect(mitStunden(klassen, [gtab], stundenIn, [])).toEqual({ klassen: [], faecher: [] });
+        expect(mitStunden(klassen, [d, ch, gtab], stundenIn, nichts)).toEqual({ klassen, faecher: [d, ch] });
+        expect(mitStunden(klassen.slice(0, 2), [d, ch, gtab], stundenIn, nichts).faecher).toEqual([d]);
+        expect(mitStunden(klassen, [ch], stundenIn, nichts)).toEqual({ klassen: [klassen[2]], faecher: [ch] });
+        expect(mitStunden(klassen, [gtab], stundenIn, nichts)).toEqual({ klassen: [], faecher: [] });
     });
 
     it("behält eine Zelle ohne Stunden, in der schon etwas steht", () => {
-        const eintrag = [{ class_id: 2, subject_id: "GTAB" }];
+        const eintrag = (k: number, f: string) => k === 2 && f === "GTAB";
         expect(mitStunden(klassen, [gtab], stundenIn, eintrag)).toEqual({ klassen: [klassen[1]], faecher: [gtab] });
         // Ein Eintrag in einer Klasse, die der Filter ausblendet, zählt nicht.
         expect(mitStunden([klassen[0]], [d, gtab], stundenIn, eintrag).faecher).toEqual([d]);

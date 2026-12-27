@@ -17,8 +17,8 @@ type MockStore struct {
 	GetTasksPaginatedFunc         func(ctx context.Context, filter domain.TaskFilter, page, limit int) (*domain.PaginatedTasks, error)
 	GetTaskByIDFunc               func(context.Context, int) (*domain.Task, error)
 	UpdateTaskFunc                func(ctx context.Context, task domain.Task, anhaenge []int, stellen domain.Stellenwechsel, aenderung domain.Ereignis) error
-	UpdateTaskStatusFunc          func(ctx context.Context, id int, status domain.TaskStatus, reason, wer string) error
-	UpdateTasksStatusFunc         func(ctx context.Context, ids []int, status domain.TaskStatus, reason, wer string) ([]int, error)
+	UpdateTaskStatusFunc          func(ctx context.Context, id int, bisher, status domain.TaskStatus, reason, wer string) error
+	UpdateTasksStatusFunc         func(ctx context.Context, bisher map[int]domain.TaskStatus, status domain.TaskStatus, reason, wer string) (geaendert, anders []int, err error)
 	FindSimilarTasksFunc          func(ctx context.Context, task domain.Task) ([]domain.Task, error)
 	GetTaskByTrackingTokenFunc    func(ctx context.Context, token string) (*domain.Task, error)
 	GetTasksByRequestorFunc       func(ctx context.Context, email string, limit int) ([]domain.Task, error)
@@ -91,18 +91,18 @@ func (m *MockStore) UpdateTask(ctx context.Context, task domain.Task, anhaenge [
 	return nil
 }
 
-func (m *MockStore) UpdateTaskStatus(ctx context.Context, id int, status domain.TaskStatus, reason, wer string) error {
+func (m *MockStore) UpdateTaskStatus(ctx context.Context, id int, bisher, status domain.TaskStatus, reason, wer string) error {
 	if m.UpdateTaskStatusFunc != nil {
-		return m.UpdateTaskStatusFunc(ctx, id, status, reason, wer)
+		return m.UpdateTaskStatusFunc(ctx, id, bisher, status, reason, wer)
 	}
 	return nil
 }
 
-func (m *MockStore) UpdateTasksStatus(ctx context.Context, ids []int, status domain.TaskStatus, reason, wer string) ([]int, error) {
+func (m *MockStore) UpdateTasksStatus(ctx context.Context, bisher map[int]domain.TaskStatus, status domain.TaskStatus, reason, wer string) (geaendert, anders []int, err error) {
 	if m.UpdateTasksStatusFunc != nil {
-		return m.UpdateTasksStatusFunc(ctx, ids, status, reason, wer)
+		return m.UpdateTasksStatusFunc(ctx, bisher, status, reason, wer)
 	}
-	return ids, nil
+	return []int{}, []int{}, nil
 }
 
 func (m *MockStore) FindSimilarTasks(ctx context.Context, task domain.Task) ([]domain.Task, error) {

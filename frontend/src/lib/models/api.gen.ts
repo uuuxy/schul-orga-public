@@ -40,6 +40,8 @@ export interface AntragFormular {
     schedule_matched: boolean;
     compliance_verified: boolean;
     attachments: Attachment[];
+    /** Fassung zählt, wie oft der Antrag geändert wurde. Das Formular schickt sie beim Speichern zurück: Hat ihn inzwischen jemand anderes geändert, passt sie nicht mehr (ErrInzwischenAnders). */
+    fassung: number;
 }
 
 /** BeteiligtenTaskDTO ist ein Antrag aus Sicht der Beteiligten: der Lehrkraft, die ihn gestellt hat („Meine Anträge"), und der Stellen, die er betrifft (Link aus der Mail). Alle sehen denselben Verlauf (Entscheidung vom 09.11.2026), mit Einwänden und Begründungen, dazu das Kürzel der Lehrkraft und die Anhänge, aber keine Adressen (Ereignis.Wer wird nicht ausgeliefert) und keine internen Notizen. */
@@ -326,6 +328,12 @@ export interface Planungslehrkraft extends LehrkraftMitAngaben {
 /** Recht ist etwas, das jemand an einem Antrag tun darf. */
 export type Recht = "sehen" | "intern" | "kommentieren" | "bearbeiten" | "entscheiden" | "beteiligen" | "archivieren" | "zurueckziehen" | "antworten";
 
+/** sammelantwort: wie viele Anträge sich geändert haben, und welche so bleiben, weil sie inzwischen anders dastehen. */
+export interface Sammelantwort {
+    updated: number;
+    anders: number[];
+}
+
 /** Sonstiges: die übrigen Angaben der Einsatzwünsche. Hinweis liest nur die Schulleitung, dort stehen auch Ausschlüsse („bitte nicht die 7b“), nie in der Matrix (docs/OFFEN.md). */
 export interface Sonstiges {
     /** „Fortsetzung“, „Neu“, „Keine“ oder leer */
@@ -371,6 +379,8 @@ export interface Task {
     internal_notes?: string;
     /** nur beim Einreichen, siehe domain.ErrSchonEingereicht */
     einreichung?: string;
+    /** nur beim Ändern, siehe FormularDTO */
+    fassung?: number;
     pending_approvals: number;
     calendar_exported_at?: string;
     approvals?: TaskApproval[];

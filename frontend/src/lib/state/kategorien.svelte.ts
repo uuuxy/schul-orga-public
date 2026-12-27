@@ -36,7 +36,7 @@ class Kategorien {
         }
     }
 
-    /** Nach einer Änderung in den Einstellungen. */
+    /** Holt sie frisch; bis sie da sind, steht die alte Liste. */
     neuLaden(): Promise<void> {
         this.#anfrage = null;
         return this.laden();

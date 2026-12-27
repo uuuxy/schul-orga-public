@@ -58,7 +58,7 @@ func TestAntwort_NichtZurKenntnisUndNichtNachDerEntscheidung(t *testing.T) {
 		t.Errorf("Antwort der Presse: %v, erwartet sql.ErrNoRows", err)
 	}
 	pruefe(t, antwortZumLink(s, ctx, "link-Technik", domain.StatusApproved, ""))
-	pruefe(t, s.UpdateTaskStatus(ctx, id, domain.StatusApproved, "", "sl@schule.test"))
+	pruefe(t, s.UpdateTaskStatus(ctx, id, domain.StatusOpen, domain.StatusApproved, "", "sl@schule.test"))
 	if err := antwortZumLink(s, ctx, "link-Technik", domain.StatusRejected, "doch nicht"); !errors.Is(err, sql.ErrNoRows) {
 		t.Errorf("Antwort nach der Entscheidung: %v, erwartet sql.ErrNoRows", err)
 	}

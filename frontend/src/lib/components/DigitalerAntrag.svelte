@@ -10,6 +10,7 @@
     import PrintSignatures from "#lib/components/form/PrintSignatures.svelte";
     import MeineSeite, { type Zurueck } from "#lib/components/shell/MeineSeite.svelte";
     import Button from "#lib/components/ui/Button.svelte";
+    import Hinweis from "#lib/components/ui/Hinweis.svelte";
     import Icon from "#lib/components/ui/Icon.svelte";
     import { AehnlicheAntraege as Aehnliche } from "#lib/logic/aehnlicheAntraege.svelte.ts";
     import { AntragSenden } from "#lib/logic/antragSenden.svelte.ts";
@@ -68,14 +69,17 @@
             <AnhaengeFeld {form} />
             <AehnlicheAntraege antraege={aehnliche.liste} />
             <PrintSignatures />
+            {#if senden.inzwischen}
+                <Hinweis>
+                    Noch nicht gespeichert: Jemand anderes hat den Antrag inzwischen geändert{senden.inzwischen.length ? ` (${senden.inzwischen.join(", ")})` : ""}.
+                    Das steht jetzt auch hier, Ihre eigenen Eingaben sind geblieben. Passt alles zusammen, speichern Sie bitte noch einmal.
+                </Hinweis>
+            {/if}
             {#if senden.wartet}
-                <p role="status" class="no-print flex gap-3 rounded-2xl bg-secondary-container p-4 text-sm text-on-secondary-container">
-                    <Icon name="cloud_off" />
-                    <span>
-                        {vorlage ? "Die Änderungen sind noch nicht gespeichert" : "Der Antrag ist noch nicht abgeschickt"}: Gerade fehlt die
-                        Verbindung. Sobald sie wieder da ist, geht es von selbst weiter. Bitte lassen Sie diese Seite so lange offen.
-                    </span>
-                </p>
+                <Hinweis icon="cloud_off" rolle="status">
+                    {vorlage ? "Die Änderungen sind noch nicht gespeichert" : "Der Antrag ist noch nicht abgeschickt"}: Gerade fehlt die
+                    Verbindung. Sobald sie wieder da ist, geht es von selbst weiter. Bitte lassen Sie diese Seite so lange offen.
+                </Hinweis>
             {/if}
             <div class="no-print flex flex-wrap items-center justify-end gap-2 pt-4">
                 <Button variant="text" class="inline-flex items-center gap-2 max-sm:hidden" onclick={() => print()}>

@@ -72,3 +72,33 @@ func TestKommentarSchreiben_Abgewiesen(t *testing.T) {
 		}
 	}
 }
+
+// Wer die Notizen anders vor sich hatte, überschreibt nichts: Er bekommt 409, und seine Oberfläche fügt
+// beide Texte zusammen.
+func TestNotizenSpeichern(t *testing.T) {
+	m := &store.MockStore{}
+	m.GetTaskByIDFunc = func(_ context.Context, id int) (*domain.Task, error) { return &domain.Task{ID: id}, nil }
+	m.UpdateTaskNotesFunc = func(_ context.Context, id int, vorher, notes string) error {
+		if vorher != "Halle frei" {
+			return domain.ErrInzwischenAnders
+		}
+		if id != 7 || notes != "Halle frei, Bus bestellt" {
+			t.Errorf("gespeichert: %d %q", id, notes)
+		}
+		return nil
+	}
+	h := NewHandler(m, &mail.MockNotifier{}, &config.Config{}, live.NeuerHub())
+	r := chi.NewRouter()
+	r.With(mitAntrag(h)).Patch("/tasks/{id}/notes", h.NotizenSpeichern)
+	for koerper, erwartet := range map[string]int{
+		`{"vorher":"Halle frei","notes":"Halle frei, Bus bestellt"}`: http.StatusOK,
+		`{"vorher":"","notes":"Bus bestellt"}`:                       http.StatusConflict,
+		`{"notes":"Bus bestellt"}`:                                   http.StatusConflict,
+	} {
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, httptest.NewRequest(http.MethodPatch, "/tasks/7/notes", strings.NewReader(koerper)))
+		if w.Code != erwartet {
+			t.Errorf("%s: %d %s, erwartet %d", koerper, w.Code, w.Body, erwartet)
+		}
+	}
+}

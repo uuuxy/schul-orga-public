@@ -1,22 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { AntragFormular } from '#lib/models/task.ts';
+import { gespeichert } from '../../test/antrag';
 import { AntragsLogik } from './antragsLogik.svelte';
 
-const gespeichert = (mehr: Partial<AntragFormular>): AntragFormular => ({
-    id: 7,
-    category: 'Sonstiges',
-    title: 'Titel',
-    description: 'Text',
-    class: '7G, 7R',
-    due_date: '2027-03-01T00:00:00Z',
-    details: '',
-    teacher_code: 'MUE',
-    requestor_email: 'mueller@schule.test',
-    schedule_matched: false,
-    compliance_verified: false,
-    attachments: [],
-    ...mehr,
-});
 const angaben = (form: AntragsLogik) => JSON.parse(form.payload().details ?? '{}');
 
 describe('AntragsLogik', () => {

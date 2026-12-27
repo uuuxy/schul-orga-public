@@ -28,6 +28,18 @@ describe('toastState: eine Meldung zur Zeit', () => {
         expect(toastState.aktuell).toBeNull();
     });
 
+    it.each([
+        ['eine kurze fünf Sekunden', 'Gespeichert', 5000],
+        ['einen langen Satz, bis man ihn gelesen hat', 'x'.repeat(120), 8400],
+        ['höchstens zehn Sekunden', 'x'.repeat(500), 10_000],
+    ])('zeigt %s', (_, text, dauer) => {
+        toastState.addToast(text);
+        vi.advanceTimersByTime(dauer - 1);
+        expect(toastState.aktuell).not.toBeNull();
+        vi.advanceTimersByTime(1);
+        expect(toastState.aktuell).toBeNull();
+    });
+
     it('schließt nur die gemeinte Meldung', () => {
         toastState.addToast('alt', 'info');
         const alteId = toastState.aktuell!.id;

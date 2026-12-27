@@ -52,9 +52,8 @@ export function offenText(summe: Summe | undefined): string {
  * Spalten ohne eine einzige Zelle fehlen. Ohne Stunden bleibt eine Zelle nur, wenn schon ein Wunsch
  * oder eine Zuteilung darin steht: Sonst wäre der Eintrag unsichtbar.
  */
-export function mitStunden(klassen: Class[], faecher: Subject[], stundenIn: StundenIn, eintraege: { class_id: number; subject_id: string }[]): { klassen: Class[]; faecher: Subject[] } {
-    const belegt = new Set(eintraege.map((e) => `${e.class_id}-${e.subject_id}`));
-    const gibtEs = (k: Class, f: Subject) => stundenIn(k.id, f.id) > 0 || belegt.has(`${k.id}-${f.id}`);
+export function mitStunden(klassen: Class[], faecher: Subject[], stundenIn: StundenIn, belegt: (classId: number, subjectId: string) => boolean): { klassen: Class[]; faecher: Subject[] } {
+    const gibtEs = (k: Class, f: Subject) => stundenIn(k.id, f.id) > 0 || belegt(k.id, f.id);
     const zeilen = faecher.filter((f) => klassen.some((k) => gibtEs(k, f)));
     return { klassen: klassen.filter((k) => zeilen.some((f) => gibtEs(k, f))), faecher: zeilen };
 }

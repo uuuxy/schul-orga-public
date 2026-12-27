@@ -23,6 +23,13 @@ import (
 
 func setupTestHandler() (*Handler, *store.MockStore) {
 	mockStore := &store.MockStore{}
+	mockStore.GetCategoriesFunc = func(context.Context) ([]domain.Category, error) {
+		arten := []domain.Category{}
+		for _, name := range []string{"Sonstiges", "Wanderzettel", "Raumänderung", "Veranstaltung", domain.ArtTagesexkursion, domain.ArtMitteilung, domain.ArtUnterrichtsbesuch} {
+			arten = append(arten, domain.Category{Name: name})
+		}
+		return arten, nil
+	}
 	mockNotifier := &mail.MockNotifier{}
 	cfg := &config.Config{
 		Paths: config.PathConfig{
@@ -104,6 +111,25 @@ func TestCreateTask_BusinessLogic(t *testing.T) {
 
 	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "negativ") {
 		t.Errorf("Expected status BadRequest for negative costs, got %v: %s", w.Code, w.Body.String())
+	}
+}
+
+// Heißt die Antragsart inzwischen anders, wüsste niemand mehr, welche Stellen gefragt sind: Der Antrag
+// geht nicht durch, statt still ohne sie zu bleiben.
+func TestCreateTask_AntragsartGibtEsNichtMehr(t *testing.T) {
+	h, m := setupTestHandler()
+	m.CreateTaskWithAttachmentsFunc = func(context.Context, domain.Task, []int, []domain.TaskApproval) (int, error) {
+		t.Error("gespeichert")
+		return 1, nil
+	}
+	termin := time.Now().AddDate(0, 0, 30)
+	antrag := domain.Task{Title: "Raum tauschen", Category: "Raumtausch", Class: "5a", DueDate: &termin}
+	if w := antragStellen(h, antrag); w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "„Raumtausch“ gibt es nicht mehr") {
+		t.Errorf("Antwort %d %s", w.Code, w.Body)
+	}
+	m.GetCategoriesFunc = func(context.Context) ([]domain.Category, error) { return nil, errors.New("weg") }
+	if w := antragStellen(h, antrag); w.Code != http.StatusInternalServerError {
+		t.Errorf("ohne Datenbank: %d %s", w.Code, w.Body)
 	}
 }
 
@@ -196,7 +222,7 @@ func TestUpdateTaskStatus(t *testing.T) {
 	h, m := setupTestHandler()
 
 	statusUpdated := false
-	m.UpdateTaskStatusFunc = func(ctx context.Context, id int, status domain.TaskStatus, reason, wer string) error {
+	m.UpdateTaskStatusFunc = func(ctx context.Context, id int, bisher, status domain.TaskStatus, reason, wer string) error {
 		if id == 1 && status == domain.StatusApproved && wer == "admin@schule.test" {
 			statusUpdated = true
 		}

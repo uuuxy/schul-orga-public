@@ -70,7 +70,8 @@ export class ApiError extends Error {
         return ApiError.isApiError(error) && [0, 502, 503, 504].includes(error.status);
     }
 
-    /** 409: Ein Wert, der eindeutig sein muss (Name, E-Mail-Adresse), ist schon vergeben. */
+    /** 409: Es passt nicht mehr zu dem, was gespeichert ist. Jemand anderes war schneller, oder ein
+     *  Wert, der eindeutig sein muss (Name, E-Mail-Adresse), ist schon vergeben. */
     static isConflict(error: unknown): boolean {
         return ApiError.isApiError(error) && error.code === 'CONFLICT';
     }

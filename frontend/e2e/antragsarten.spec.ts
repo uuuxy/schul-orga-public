@@ -1,7 +1,7 @@
 // Jede Antragsart einmal ganz: Die Lehrkraft füllt das echte Formular aus, die Schulleitung liest im
 // Antrag genau das, was dort stand, und genehmigt; danach steht es so auch bei der Lehrkraft.
 import { expect, test, type Page } from '@playwright/test';
-import { abschicken, antragsart, einmalig, inTagen, person } from './hilfen';
+import { abschicken, antragsart, apiPost, einmalig, inTagen, person, snackbar } from './hilfen';
 
 interface Fall {
     art: string;
@@ -180,3 +180,27 @@ for (const { art, ausfuellen, titel, klasse, angaben } of FAELLE) {
         expect(await angabenIn(zeile)).toEqual(angaben(wort));
     });
 }
+
+// Die Schulleitung benennt eine Art um, während sie bei jemandem offen ist (27.12.2026): Vorher nahm der
+// Server den Antrag unter einem Namen an, den es nicht mehr gab.
+test('Eine umbenannte Antragsart: Das offene Formular sagt es, die Auswahl zeigt den neuen Namen', async ({ browser }) => {
+    const [alt, neu] = [einmalig('Projekt'), einmalig('Vorhaben')];
+    const leitung = await person(browser, 'admin');
+    await apiPost(leitung, '/api/admin/categories', { name: alt, color: '#3f51b5' });
+    const arten = (await (await leitung.request.get('/api/categories')).json()) as { id: number; name: string }[];
+    const nummer = arten.find((k) => k.name === alt)?.id;
+    const lehrkraft = await person(browser, 'mueller');
+    await antragsart(lehrkraft, alt);
+    await lehrkraft.getByLabel('Titel').fill('Lesenacht');
+    await lehrkraft.getByLabel('Klasse / Kurs').fill('7G');
+    await lehrkraft.getByLabel('Datum').fill(inTagen(30));
+    await lehrkraft.getByLabel('Beschreibung').fill('In der Bücherei.');
+
+    await apiPost(leitung, `/api/admin/categories/${nummer}`, { name: neu, color: '#3f51b5' }, 'PUT');
+    await lehrkraft.getByRole('button', { name: 'Antrag abschicken' }).click();
+    await expect(snackbar(lehrkraft)).toContainText(`Die Antragsart „${alt}“ gibt es nicht mehr.`);
+    await lehrkraft.getByRole('link', { name: 'Andere Antragsart' }).click();
+    await lehrkraft.getByRole('dialog').getByRole('button', { name: 'Verwerfen' }).click();
+    await expect(lehrkraft.getByRole('link', { name: neu, exact: true })).toBeVisible();
+    await expect(lehrkraft.getByRole('link', { name: alt, exact: true })).toHaveCount(0);
+});

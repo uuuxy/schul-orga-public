@@ -1,7 +1,9 @@
 <!-- PlanungAblauf.svelte – die Planungsseite der Schulleitung: der Jahresablauf in vier Schritten,
      jeder mit seinem Stand und seinen Knöpfen (docs/ERLEDIGT.md, Schritt 5). -->
 <script lang="ts">
+    import { onMount } from "svelte";
     import { goto } from "$app/navigation";
+    import { neuLadenBei } from "#lib/api/live.svelte.ts";
     import { planung } from "#lib/api/planung.ts";
     import PageHeader from "#lib/components/shell/PageHeader.svelte";
     import SegmentedToggle from "#lib/components/common/SegmentedToggle.svelte";
@@ -17,6 +19,7 @@
     import { useJahresstand } from "./useJahresstand.svelte";
 
     const ablauf = useJahresstand(planung.ablauf);
+    onMount(() => neuLadenBei(["planungsstand", "klassen"], ablauf.laden));
     const jahre = uiState.getAvailableSchoolYears().map((jahr) => ({ value: jahr, label: jahr }));
 
     function waehleJahr(jahr: string) {

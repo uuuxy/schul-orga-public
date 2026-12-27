@@ -144,7 +144,7 @@ func TestWithdrawMyTask(t *testing.T) {
 			}
 			var gotID int
 			var gotEmail string
-			m.UpdateTaskStatusFunc = func(_ context.Context, taskID int, status domain.TaskStatus, _, wer string) error {
+			m.UpdateTaskStatusFunc = func(_ context.Context, taskID int, _, status domain.TaskStatus, _, wer string) error {
 				gotID, gotEmail = taskID, wer
 				if status != domain.StatusWithdrawn {
 					t.Errorf("Status %q, erwartet zurückgezogen", status)

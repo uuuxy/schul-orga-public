@@ -15,6 +15,12 @@
     });
     const art = $derived(arten.find((a) => a === page.url.searchParams.get("art")));
     const zurueck: Zurueck = { href: "/", label: "Andere Antragsart", icon: "arrow_back" };
+
+    // Zur Wahl steht, was es jetzt gibt, auch wenn das Fenster seit Tagen offen ist. Ein angefangenes
+    // Formular bleibt dagegen, wie es ist.
+    $effect(() => {
+        if (!art) void kategorien.neuLaden();
+    });
 </script>
 
 {#if art === KLASSENFAHRT}
