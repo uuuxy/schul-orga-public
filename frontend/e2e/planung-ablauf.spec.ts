@@ -91,10 +91,9 @@ test('Ein Planungsjahr vom Anlegen der Klassen bis zur Veröffentlichung', async
     await leitung.getByRole('link', { name: 'Zurück zur Planung' }).click();
     await expect(zeile(leitung, 'Cockpit')).toContainText(/ 5 von [\d.]+ Stunden verteilt/);
 
-    // 4. Abschließen: Erst nach dem Veröffentlichen sieht Bernd seine Klasse.
+    // 4. Abschließen: Erst nach dem Veröffentlichen sieht Bernd seine Klasse, auf der offenen Seite von selbst.
     await bernd.goto('/mein-unterricht');
     await expect(bernd.getByText('Die Planung ist noch nicht veröffentlicht')).toBeVisible();
-    await bernd.goto('/');
     await expect(bernd.getByRole('link', { name: 'Mein Unterricht' })).toHaveCount(0);
     await leitung.getByRole('button', { name: 'Planung veröffentlichen' }).click();
     await bestaetigen(leitung, `Planung ${JAHR} veröffentlichen?`, 'Veröffentlichen');
@@ -102,15 +101,13 @@ test('Ein Planungsjahr vom Anlegen der Klassen bis zur Veröffentlichung', async
     expect(planungsmailsAn('ahrens@schule.test')).not.toContain('Ihr Unterricht');
     await expect(zeile(leitung, 'Veröffentlichen')).toContainText('sehen alle Lehrkräfte ihre Zuteilungen');
     await expect(zeile(leitung, 'Abfrage')).toContainText('Vor der Frist beendet');
-    await bernd.getByRole('link', { name: 'Mein Unterricht' }).click();
-    await expect(bernd.getByRole('heading', { name: 'Mein Unterricht' })).toBeVisible();
+    await expect(bernd.getByRole('link', { name: 'Mein Unterricht' })).toBeVisible();
     await expect(bernd.getByText(`Schuljahr ${JAHR}`)).toBeVisible();
     await expect(bernd.getByRole('listitem').filter({ hasText: '5f1 · Deutsch' })).toContainText('5 Stunden');
 
     await leitung.getByRole('button', { name: 'Veröffentlichung zurücknehmen' }).click();
     await bestaetigen(leitung, 'Veröffentlichung zurücknehmen?', 'Zurücknehmen');
     await expect(zeile(leitung, 'Veröffentlichen')).toContainText('noch nicht');
-    await bernd.reload();
     await expect(bernd.getByText('Die Planung ist noch nicht veröffentlicht')).toBeVisible();
 
     // Noch einmal, jetzt mit einer E-Mail an das Kollegium: Ihr Knopf führt zum eigenen Unterricht.

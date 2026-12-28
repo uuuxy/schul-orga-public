@@ -82,3 +82,11 @@ export function buildTimeline(task: Pick<Task, 'status' | 'verlauf'>): VerlaufsS
     }
     return schritte;
 }
+
+const SCHLUSS: EreignisArt[] = ['genehmigt', 'abgelehnt', 'zurueckgezogen'];
+
+/** Für Listen, wenn entschieden ist: die letzte Entscheidung mit ihrer Begründung und was danach kam. */
+export function abDerEntscheidung(task: Pick<Task, 'status' | 'verlauf'>): VerlaufsSchritt[] {
+    const ab = (task.verlauf ?? []).findLastIndex((e) => SCHLUSS.includes(e.art));
+    return buildTimeline(task).slice(Math.max(ab, 0));
+}

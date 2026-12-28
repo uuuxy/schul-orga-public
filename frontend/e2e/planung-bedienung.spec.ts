@@ -21,6 +21,7 @@ test('Mit der Tastatur: Pfeile wandern durch die Matrix, das Menü teilt zu und 
     await leitung.getByLabel('Zweig', { exact: true }).selectOption('Förderstufe');
     const knopf = leitung.getByRole('button', { name: `${ZELLE}: zuteilen` });
     const zelle = leitung.getByRole('cell', { name: ZELLE, exact: true });
+    await expect(zelle.getByRole('listitem', { name: 'IGE, Wunsch Gern' })).toBeVisible();
     // Tab hält einmal in der Matrix, die Pfeile gehen weiter.
     await expect(leitung.locator('td button[data-zelle][tabindex="0"]')).toHaveCount(1);
     await knopf.focus();
@@ -117,4 +118,20 @@ test('Im Vollbild gehen auch die Lehrkräfte, das Dossier und die Meldungen', as
     await leitung.getByRole('link', { name: 'Zurück zur Planung' }).click();
     await expect(leitung.getByRole('link', { name: 'Cockpit öffnen' })).toBeVisible();
     await expect.poll(() => leitung.evaluate(() => document.fullscreenElement === null)).toBe(true);
+});
+
+test('Der Import der Fächer nennt, was ein Tippfehler sein kann, und führt zum Kollegium', async ({ browser }) => {
+    const leitung = await person(browser, 'admin');
+    const antwort = { lehrkraefte: 2, zuordnungen: 3, unbekannt: ['Zauberei'], neu: ['MUR', 'XQZ'] };
+    await leitung.route('**/api/planung/faecher/import', (anfrage) => anfrage.fulfill({ json: antwort }));
+    await leitung.goto('/dashboard/planung');
+    await leitung.getByRole('button', { name: 'Fächer importieren' }).click();
+    const dialog = leitung.getByRole('dialog', { name: 'Fächer importieren' });
+    await dialog.getByLabel('Liste der Fächer').setInputFiles({ name: 'faecher.xlsx', mimeType: 'application/zip', buffer: Buffer.from('PK') });
+    await dialog.getByRole('button', { name: 'Importieren' }).click();
+    await expect(dialog.getByRole('status')).toContainText('sie fehlen: Zauberei');
+    await expect(dialog.getByRole('status')).toContainText('ohne E-Mail-Adresse: MUR, XQZ');
+    await dialog.getByRole('link', { name: 'Einstellungen → Lehrkräfte' }).click();
+    await expect(leitung.getByRole('heading', { name: 'Lehrkräfte' })).toBeVisible();
+    await expect(dialog).toHaveCount(0);
 });

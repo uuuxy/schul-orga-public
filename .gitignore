@@ -31,6 +31,8 @@ data/*
 
 backups/*
 !backups/.keep
+# Was der Wächter schon gemeldet hat (waechter.sh)
+.waechter*
 
 uploads/*
 !uploads/.keep

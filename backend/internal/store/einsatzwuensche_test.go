@@ -13,7 +13,9 @@ import (
 func TestEinsatzwuensche(t *testing.T) {
 	s, ctx := NewTestStore(t), context.Background()
 	mue, web := lehrkraft(t, s, "mueller@schule.test", "MUE"), lehrkraft(t, s, "weber@schule.test", "WEB")
-	pruefe(t, s.FaecherImportieren(ctx, []domain.Fachzuordnung{{Kuerzel: "ABC", FachID: "M"}, {Kuerzel: "MUE", FachID: "M"}, {Kuerzel: "MUE", FachID: "D"}}))
+	if _, err := s.FaecherImportieren(ctx, []domain.Fachzuordnung{{Kuerzel: "ABC", FachID: "M"}, {Kuerzel: "MUE", FachID: "M"}, {Kuerzel: "MUE", FachID: "D"}}); err != nil {
+		t.Fatal(err)
+	}
 	pruefe(t, s.DeleteLehrkraft(ctx, lehrkraft(t, s, "weg@schule.test", "WEG")))
 
 	deputat := 25.5

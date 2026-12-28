@@ -101,7 +101,7 @@ func TestImportFaecher(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := erwarte[faecherImportAntwort](t, ausfuehren(h.HandleImportFaecher, hochladen(t, "faecher.xlsx", inhalt.Bytes())), http.StatusOK)
-	if got.Lehrkraefte != 2 || got.Zuordnungen != 3 || strings.Join(got.Unbekannt, " ") != "XY" || len(m.Importiert) != 3 {
+	if got.Lehrkraefte != 2 || got.Zuordnungen != 3 || strings.Join(got.Unbekannt, " ") != "XY" || strings.Join(got.Neu, " ") != "NEU" || len(m.Importiert) != 3 {
 		t.Errorf("%+v, gespeichert %v", got, m.Importiert)
 	}
 	if text := fehlertext(t, ausfuehren(h.HandleImportFaecher, hochladen(t, "faecher.csv", []byte("fla;M"))), http.StatusBadRequest); !strings.Contains(text, ".xlsx") {

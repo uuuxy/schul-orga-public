@@ -188,6 +188,8 @@ export interface Faecherimport {
     zuordnungen: number;
     /** Unbekannt: Fächer aus der Tabelle, die es in der Planung nicht gibt. */
     unbekannt: string[];
+    /** Neu: Kürzel, die es im Kollegium noch nicht gab. Sie stehen dort jetzt ohne Adresse. */
+    neu: string[];
 }
 
 /** weiterfuehren: eine Klasse aus dem Vorjahr und die Klasse, die daraus geworden ist. */
@@ -278,6 +280,12 @@ export interface LehrkraftStunden {
     deputat: number | null;
     reduzierung: number;
     grund: string;
+}
+
+/** Mailstau: wie viele Mails liegen geblieben sind und seit wann. Läuft der Versand, sind es null. */
+export interface Mailstau {
+    anzahl: number;
+    seit: string | null;
 }
 
 /** MatrixData fasst alle notwendigen Daten für die Matrix zusammen. StundenJeZelle kommt aus der einen Stundenquelle (Paket stunden): „Klassen-ID-Fach“ → Wochenstunden. Stundentafel und Kurse bleiben im Server, sonst rechnete die Oberfläche daraus ein zweites Mal. */

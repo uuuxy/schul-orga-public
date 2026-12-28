@@ -47,7 +47,7 @@ export function ohneKommentare(quelle: string): string {
     return quelle
         .replace(/<!--[\s\S]*?-->/g, '')
         .replace(/\/\*[\s\S]*?\*\//g, '')
-        .replace(/^\s*\/\/.*$/gm, '');
+        .replace(/^[ \t]*\/\/.*$/gm, '');
 }
 
 /**

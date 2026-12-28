@@ -35,6 +35,11 @@ func TestAufraeumen(t *testing.T) {
 	alt, jung := antrag("alt.pdf", 400), antrag("jung.pdf", 100)
 	lege("vergessen.pdf", "2 days")
 	lege("gerade.pdf", "1 hour")
+	for adresse, erwartet := range map[string]int{"lk@schule.test": 2, "andere@schule.test": 0} {
+		if n, err := s.WartendeAnhaenge(ctx, adresse); err != nil || n != erwartet {
+			t.Errorf("ohne Antrag von %s: %d, %v", adresse, n, err)
+		}
+	}
 
 	if n, err := s.AltesArchivLoeschen(ctx, 10, dir); err != nil || n != 1 {
 		t.Errorf("Archiv: %d gelöscht, %v", n, err)

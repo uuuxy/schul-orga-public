@@ -94,9 +94,12 @@ describe('MatrixState', () => {
         zuteilungen = [zuteilung('WEB'), zuteilung('WEB', 2, 'M', 'vorschlag')];
         await matrixState.laden('cockpit');
         const neu = { ...zuteilung('MUE', 2, 'M', 'vorschlag'), id: 0 };
-        vi.spyOn(planung, 'vorschlag').mockResolvedValue({ zuteilungen: [neu], konflikte: [], voll: [], luecken: [] });
+        const konflikt = { class_id: 1, subject_id: 'M', kuerzel: ['MUE', 'WEB'] };
+        vi.spyOn(planung, 'vorschlag').mockResolvedValue({ zuteilungen: [neu], konflikte: [konflikt], voll: [], luecken: [] });
+        expect(matrixState.konfliktImVorschlag(1, 'M')).toBeUndefined();
         await matrixState.zeigeVorschlag();
         expect(matrixState.zuteilungenIn(2, 'M')).toEqual([neu]);
+        expect([1, 2].map((klasse) => matrixState.konfliktImVorschlag(klasse, 'M'))).toEqual([true, false]);
         expect(verteilt()).toEqual({ WEB: 4, MUE: 5 });
         matrixState.beendeVorschlag();
         expect(matrixState.zuteilungen).toEqual(zuteilungen);

@@ -48,9 +48,10 @@ func NewStore(driver, dsn string) (*Store, error) {
 	}
 
 	// Postgres lässt von sich aus 100 Verbindungen zu, auch die Sicherung braucht eine. Sind alle
-	// vergeben, wartet die nächste Anfrage kurz.
+	// vergeben, wartet die nächste Anfrage kurz. Offen bleiben alle: Eine neue kostet mehr als die
+	// meisten Abfragen, und mit weniger baute der Server unter Last ständig welche auf und wieder ab.
 	db.SetMaxOpenConns(50)
-	db.SetMaxIdleConns(10)
+	db.SetMaxIdleConns(50)
 	db.SetConnMaxLifetime(5 * time.Minute)
 
 	s := &Store{db: db, driver: driver}

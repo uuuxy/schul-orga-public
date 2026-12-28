@@ -70,8 +70,13 @@ func TestLehrkraft_AusDemFaecherimport(t *testing.T) {
 	pruefe(t, s.SetzeKlassenzahl(ctx, "26/27", gruppe(5, "G", 2), false))
 	web := eintragen(t, s, "weber@schule.test", "WEB")
 	pruefe(t, s.SetzeMeineFaecher(ctx, web.ID, []string{"E"}))
-	pruefe(t, s.FaecherImportieren(ctx, []domain.Fachzuordnung{
-		{Kuerzel: "WEB", FachID: "D"}, {Kuerzel: "NEU", FachID: "M"}, {Kuerzel: "NEU", FachID: "M"}, {Kuerzel: "ALT", FachID: "D"}}))
+	liste := []domain.Fachzuordnung{
+		{Kuerzel: "WEB", FachID: "D"}, {Kuerzel: "NEU", FachID: "M"}, {Kuerzel: "NEU", FachID: "M"}, {Kuerzel: "ALT", FachID: "D"}}
+	for _, erwartet := range []string{"ALT NEU", ""} { // beim zweiten Mal kennt das Kollegium sie schon
+		if dazu, err := s.FaecherImportieren(ctx, liste); err != nil || dazu == nil || strings.Join(dazu, " ") != erwartet {
+			t.Errorf("neue Kürzel %#v, %v, erwartet %q", dazu, err, erwartet)
+		}
+	}
 	if got := kollegium(t, s); got != "ALT= NEU= WEB=weber@schule.test" {
 		t.Fatalf("nach dem Import: %s", got)
 	}
@@ -112,7 +117,8 @@ func TestLehrkraefteAbgleichen(t *testing.T) {
 	for _, l := range [][2]string{{"a@schule.test", "AAA"}, {"b@schule.test", "BBB"}, {"c@schule.test", "CCC"}, {"d@schule.test", "DDD"}} {
 		eintragen(t, s, l[0], l[1])
 	}
-	pruefe(t, s.FaecherImportieren(ctx, []domain.Fachzuordnung{{Kuerzel: "OHNE", FachID: "M"}}))
+	_, err := s.FaecherImportieren(ctx, []domain.Fachzuordnung{{Kuerzel: "OHNE", FachID: "M"}})
+	pruefe(t, err)
 	abgleich, err := s.LehrkraefteAbgleichen(ctx, []domain.Lehrkraft{
 		{Email: "a@schule.test", Kuerzel: "BBB"}, {Email: "b@schule.test", Kuerzel: "AAA"},
 		{Email: "c@schule.test", Kuerzel: "CCC"}, {Email: "e@schule.test", Kuerzel: "DDD"}})

@@ -51,6 +51,7 @@ class MatrixState {
     #ordneZuteilungen = jeZelle<Zuteilung>();
     wuenscheIn = $derived(this.#ordneWuensche(this.wuensche));
     zuteilungenIn = $derived(this.#ordneZuteilungen(this.gezeigteZuteilungen));
+    #konflikte = $derived(new Set(this.vorschlag?.konflikte.map((k) => `${k.class_id}-${k.subject_id}`)));
 
     #wuensche = eintraege<Wish>(() => this.wuensche, (schritt) => this.einarbeiten(() => (this.wuensche = schritt(this.wuensche))));
     #zuteilungen = eintraege<Zuteilung>(() => this.zuteilungen, (schritt) => this.einarbeiten(() => (this.zuteilungen = schritt(this.zuteilungen))));
@@ -62,6 +63,9 @@ class MatrixState {
 
     /** Wochenstunden einer Zelle; 0: Dieses Fach hat die Klasse nicht. */
     stundenIn = (classId: number, subjectId: string): number => this.#stundenJeZelle[`${classId}-${subjectId}`] ?? 0;
+    /** Ob der Vorschlag diese Zelle der Schulleitung überlässt; ohne Vorschlag undefined. */
+    konfliktImVorschlag = (classId: number, subjectId: string): boolean | undefined =>
+        this.vorschlag ? this.#konflikte.has(`${classId}-${subjectId}`) : undefined;
     lehrkraft = (kuerzel: string): LehrkraftImCockpit | undefined => this.lehrkraefte.find((l) => l.kuerzel === kuerzel);
 
     /** Lädt alles neu, ohne Angabe für die Ansicht, die gerade offen ist. Fertig ist es mit dem neuesten Stand. */

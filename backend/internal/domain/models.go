@@ -109,4 +109,15 @@ type Mail struct {
 	Text     string
 	TaskID   *int // der Antrag, zu dem sie gehört
 	Versuche int  // gescheitert bisher
+	Erstellt time.Time
+}
+
+// MailFrist: So lange versucht es der Server mit einer Mail. Fällt das Versandkonto übers Wochenende
+// aus, geht am Montag alles noch hinaus.
+const MailFrist = 4 * 24 * time.Hour
+
+// Mailstau: wie viele Mails liegen geblieben sind und seit wann. Läuft der Versand, sind es null.
+type Mailstau struct {
+	Anzahl int        `json:"anzahl"`
+	Seit   *time.Time `json:"seit"`
 }

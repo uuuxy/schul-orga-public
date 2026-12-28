@@ -41,11 +41,14 @@ export function zellenEintraege(wuensche: Wish[], zuteilungen: Zuteilung[]): Zel
 }
 
 /**
- * Hintergrund der Zelle, solange niemand zugeteilt ist: ein Wunsch ist ein klarer Kandidat,
- * mehrere sind eine Entscheidung für die Schulleitung. Mit Zuteilung ist die Zelle entschieden.
+ * Hintergrund der Zelle, solange niemand zugeteilt ist. Ein klarer Kandidat ist, wer es sich als Einziger
+ * am stärksten wünscht. Wünschen es sich mehrere gleich stark, ist es ein Konflikt, und die Schulleitung
+ * entscheidet. So rechnet auch der Vorschlag (stunden/vorschlag.go), nur kennt er dazu die Stunden: Ist er
+ * offen, gilt sein Urteil.
  */
-export function zellenTon(eintraege: ZellenEintrag[]): "leer" | "kandidat" | "konflikt" | "entschieden" {
+export function zellenTon(eintraege: ZellenEintrag[], konfliktImVorschlag?: boolean): "leer" | "kandidat" | "konflikt" | "entschieden" {
     if (eintraege.some((e) => e.zuteilung)) return "entschieden";
     if (eintraege.length === 0) return "leer";
-    return eintraege.length === 1 ? "kandidat" : "konflikt";
+    if (konfliktImVorschlag !== undefined) return konfliktImVorschlag ? "konflikt" : "leer";
+    return eintraege.length > 1 && eintraege[0].prio === eintraege[1].prio ? "konflikt" : "kandidat";
 }

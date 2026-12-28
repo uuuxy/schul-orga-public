@@ -11,7 +11,7 @@ PostgreSQL. Anhänge liegen als Dateien im Ordner `UPLOAD_DIR`.
 | `store` | alle SQL-Abfragen, Migrationen in `migrations_pg/` |
 | `api` | die Handler: `tasks` (Anträge), `approvals` (Stellen und Links), `kollegium`, `uploads`, `live`, `auth`, dazu Planung und Einstellungen |
 | `stunden` | Jahrgang, Bedarf und Vorschlag der Planung, reine Rechnung |
-| `mail`, `worker` | Mails gestalten, einreihen und verschicken, bei Störungen mehr als einen Tag lang |
+| `mail`, `worker` | Mails gestalten, einreihen und verschicken, bei Störungen vier Tage lang |
 | `kalender` | der wöchentliche Export der Schultermine |
 | `qualitaet` | die Ratschen: Dateigröße, Komplexität, Typen der Schnittstelle |
 

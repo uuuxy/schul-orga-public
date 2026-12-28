@@ -7,11 +7,12 @@
 #
 # Ablauf:
 #   1. pg_dump Backup mit Zeitstempel → ./backups/
-#   2. git pull (neuesten Code holen)
-#   3. docker compose -f docker-compose.prod.yml up -d --build
+#   2. git pull (neuesten Code holen); ist dieses Skript selbst neu, läuft die neue Fassung weiter
+#   3. Postgres und die Grundlagen des Programms auffrischen, bauen, starten
 #   4. Health-Check + Abgleich: läuft wirklich der neue Commit?
 #   5. Backups älter als 30 Tage werden automatisch gelöscht (die des Dienstes pg-backup regelt er selbst)
-#   6. Docker-Build-Cache älter als 7 Tage wird aufgeräumt
+#   6. Docker-Build-Cache älter als 7 Tage und abgelöste Images werden aufgeräumt
+#   7. Der Wächter (waechter.sh) steht in cron
 # ==============================================================================
 set -euo pipefail
 
@@ -47,7 +48,8 @@ APP_URL="$( [ -f "${ENV_FILE}" ] && sed -n 's/^APP_URL=//p' "${ENV_FILE}" | tail
 # Alle Werte aus .env.prod, auch die, die docker-compose.prod.yml selbst einsetzt.
 COMPOSE=(docker compose -f "${COMPOSE_FILE}")
 [ -f "${ENV_FILE}" ] && COMPOSE=(docker compose --env-file "${ENV_FILE}" -f "${COMPOSE_FILE}")
-VORHER="$(git -C "${PROJEKT_DIR}" rev-parse HEAD 2>/dev/null || echo '')"
+# UPDATE_VORHER setzt nur dieses Skript selbst, wenn es nach git pull mit seiner neuen Fassung weitermacht.
+VORHER="${UPDATE_VORHER:-$(git -C "${PROJEKT_DIR}" rev-parse HEAD 2>/dev/null || echo '')}"
 
 TIMESTAMP="$(date +%Y%m%d_%H%M%S)"
 BACKUP_FILE="${BACKUP_DIR}/backup_${TIMESTAMP}.sql.gz"
@@ -152,6 +154,11 @@ if [ -d "${PROJEKT_DIR}/.git" ]; then
         exit 1
     fi
     log_ok "Code aktualisiert."
+    # Sonst wirkten neue Schritte erst beim übernächsten Update: Diese Fassung hat bash schon ganz gelesen.
+    if [ -z "${UPDATE_VORHER:-}" ] && [ -n "${VORHER}" ] && ! git diff --quiet "${VORHER}" HEAD -- update.sh; then
+        log_info "Auch dieses Skript ist neu. Es geht mit der neuen Fassung weiter."
+        UPDATE_VORHER="${VORHER}" exec "${PROJEKT_DIR}/update.sh"
+    fi
 else
     log_warn ".git-Verzeichnis nicht gefunden — git pull übersprungen."
     log_warn "Bitte Code manuell aktualisieren, bevor du dieses Skript ausführst."
@@ -160,13 +167,21 @@ fi
 # ── Schritt 3: Container neu bauen und starten ────────────────────────────────
 log_step "Schritt 3: Docker-Container neu bauen und starten"
 
-log_info "Führe docker compose up -d --build aus..."
+# Fehlerbehebungen in Postgres 15, im Sicherungsdienst und in den Grundlagen unseres Images kommen nur
+# mit, wenn jemand sie holt. Die Fassungen selbst bleiben, wie sie in den Dateien stehen.
+if ! "${COMPOSE[@]}" pull --quiet db pg-backup upload-init; then
+    log_warn "Postgres und Sicherungsdienst ließen sich nicht auffrischen. Es geht mit den vorhandenen weiter."
+fi
 
 # Der Commit wandert als Build-Argument ins Image (Dockerfile: ARG/ENV GIT_COMMIT)
 # und wird in Schritt 4b dagegen geprüft.
 GIT_COMMIT="$(git rev-parse HEAD 2>/dev/null || echo '')"
 export GIT_COMMIT
 
+if ! "${COMPOSE[@]}" build --pull app; then
+    log_warn "Mit aufgefrischten Grundlagen ging es nicht. Neuer Versuch mit den vorhandenen."
+fi
+log_info "Führe docker compose up -d --build aus..."
 if "${COMPOSE[@]}" up -d --build; then
     log_ok "Container erfolgreich neu gestartet."
 else
@@ -292,7 +307,24 @@ if docker builder prune -af --filter "until=${BUILD_CACHE_RETENTION_HOURS}h" >/d
 else
     log_warn "Build-Cache konnte nicht aufgeräumt werden — das Update selbst ist davon unberührt."
 fi
+# Was die neuen Images ablösen, hat keinen Namen mehr. Benannte Images, auch die der anderen
+# Anwendungen, und alle Volumes bleiben.
+docker image prune -f >/dev/null 2>&1 || true
 log_info "Speicher auf /: $(df -h / | awk 'NR==2 {print $4}') frei ($(df -h / | awk 'NR==2 {print $5}') belegt)"
+
+# ── Schritt 7: Wächter ────────────────────────────────────────────────────────
+log_step "Schritt 7: Wächter in cron"
+
+# Eine eigene Datei, nicht die Tabelle von root: Darin stehen auch Einträge der anderen Anwendungen.
+CRON_DATEI="${CRON_DATEI:-/etc/cron.d/schul-orga}"
+CRON_ZEILE="*/5 * * * * root ${PROJEKT_DIR}/waechter.sh 2>&1 | logger -t schul-orga"
+if [ "$(cat "${CRON_DATEI}" 2>/dev/null)" = "${CRON_ZEILE}" ]; then
+    log_ok "Der Wächter schaut alle fünf Minuten nach."
+elif [ -w "$(dirname "${CRON_DATEI}")" ] && echo "${CRON_ZEILE}" > "${CRON_DATEI}" && chmod 644 "${CRON_DATEI}"; then
+    log_ok "Der Wächter schaut ab jetzt alle fünf Minuten nach. Ob seine Mails ankommen: ./waechter.sh --probe"
+else
+    log_warn "Der Wächter ließ sich nicht eintragen. Als root:  echo '${CRON_ZEILE}' > ${CRON_DATEI}"
+fi
 
 # ── Fertig ────────────────────────────────────────────────────────────────────
 echo ""

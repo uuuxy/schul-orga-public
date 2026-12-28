@@ -37,7 +37,7 @@ var antworten = map[string]string{
 	"api.phasenstand": "Phasenstand", "api.planungslehrkraftAntwort": "Planungslehrkraft", "api.versandAntwort": "Versand",
 	"api.weiterfuehren": "Folgeklasse", "domain.Fortschreibung": "Fortschreibung", "domain.MatrixData": "MatrixData",
 	"domain.Vorschlag": "Vorschlag", "domain.Wish": "Wish", "domain.Zuteilung": "Zuteilung",
-	"domain.Category": "Category", "domain.Department": "Department",
+	"domain.Category": "Category", "domain.Mailstau": "Mailstau", "domain.Department": "Department",
 	"tasks.TaskListResponse": "Antragsliste", "tasks.DuplicateCheckResponse": "Aehnliche", "tasks.zweigtermineAntwort": "Zweigtermine",
 	"domain.BeteiligtenTaskDTO": "AntragFuerBeteiligte", "domain.FormularDTO": "AntragFormular", "tasks.sammelantwort": "Sammelantwort",
 }

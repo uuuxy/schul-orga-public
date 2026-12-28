@@ -18,9 +18,11 @@
         geantwortet: () => Promise<void>;
         /** Allein auf der Seite: Titel als Überschrift der Seite, die Antwort bleibt unten sichtbar. */
         einzeln?: boolean;
+        /** Beantwortet oder entschieden: Angaben und Verlauf stehen hinter je einem Knopf. */
+        zugeklappt?: boolean;
     }
 
-    let { antrag, beteiligung, antworten, kommentieren, geantwortet, einzeln = false }: Props = $props();
+    let { antrag, beteiligung, antworten, kommentieren, geantwortet, einzeln = false, zugeklappt = false }: Props = $props();
 
     async function senden(zustimmung: boolean, text: string): Promise<void> {
         await antworten(zustimmung, text);
@@ -33,7 +35,7 @@
     <div class="space-y-5 p-4 sm:p-6">
         <AntragKarteKopf {antrag} ebene={einzeln ? 1 : 3} />
         <p class="text-sm text-on-surface-variant">Beteiligt als {beteiligung.stelle}</p>
-        <AntragInhalt {antrag} />
+        <AntragInhalt {antrag} {zugeklappt} />
         {#if antrag.darf?.includes("kommentieren")}
             <KommentarFeld
                 id={antrag.id}

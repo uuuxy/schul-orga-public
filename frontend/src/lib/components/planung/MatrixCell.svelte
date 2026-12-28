@@ -36,7 +36,7 @@
     } = $props();
 
     const eintraege = $derived(zellenEintraege(wishes ?? [], zuteilungen));
-    const ton = $derived(zellenTon(eintraege));
+    const ton = $derived(zellenTon(eintraege, matrixState.konfliktImVorschlag(classId, subjectId)));
     const tonKlasse = $derived(ton === "kandidat" ? "bg-success-container" : ton === "konflikt" ? "bg-error-container" : "bg-surface");
     const zeigeKonflikt = $derived(matrixState.vorschlag !== null && ton === "konflikt");
     const ausserhalb = $derived(stunden === 0 && eintraege.length === 0); // nicht in der Stundentafel

@@ -101,6 +101,26 @@ func TestAnmeldenOhneMailserver(t *testing.T) {
 	}
 }
 
+// Alle Verbindungen sind vergeben: Wer dann kommt, wartet, und eine Störung ist es erst, wenn die Zeit um ist.
+func TestAnmeldenWartetAufEineVerbindung(t *testing.T) {
+	for range HoechstensZugleich {
+		verbindungen <- struct{}{}
+	}
+	server, tlsConfig, _ := mailserver(t, gruss, "OK angemeldet")
+	ctx, abbrechen := context.WithTimeout(t.Context(), 20*time.Millisecond)
+	defer abbrechen()
+	if err := anmelden(ctx, server, tlsConfig, "anna@schule.test", "x"); !errors.Is(err, ErrMailserver) {
+		t.Errorf("ohne freie Verbindung: %v, erwartet ErrMailserver", err)
+	}
+	time.AfterFunc(20*time.Millisecond, func() { <-verbindungen })
+	if err := anmelden(t.Context(), server, tlsConfig, "anna@schule.test", "x"); err != nil {
+		t.Errorf("nach dem Warten: %v", err)
+	}
+	for len(verbindungen) > 0 {
+		<-verbindungen
+	}
+}
+
 // Was schon am Namen scheitert, fragt den Mailserver nicht; der Rest geht mit der ganzen Adresse hin.
 func TestPruefeSchulkontoName(t *testing.T) {
 	m := Mailserver{Host: "127.0.0.1", Port: "1", Domain: "schule.test"}

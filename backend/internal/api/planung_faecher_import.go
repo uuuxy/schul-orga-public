@@ -20,6 +20,8 @@ type faecherImportAntwort struct {
 	Zuordnungen int `json:"zuordnungen"`
 	// Unbekannt: Fächer aus der Tabelle, die es in der Planung nicht gibt.
 	Unbekannt []string `json:"unbekannt"`
+	// Neu: Kürzel, die es im Kollegium noch nicht gab. Sie stehen dort jetzt ohne Adresse.
+	Neu []string `json:"neu"`
 }
 
 // HandleImportFaecher: POST /planung/faecher/import – ersetzt die Fächer aller Lehrkräfte, die in der
@@ -39,7 +41,8 @@ func (h *Handler) HandleImportFaecher(w http.ResponseWriter, r *http.Request) {
 		common.RespondError(w, http.StatusBadRequest, "In der Tabelle steht keine Lehrkraft mit einem bekannten Fach. Gebraucht werden die Spalten „Kürzel“ und „Fächer“.")
 		return
 	}
-	if err := h.store.FaecherImportieren(r.Context(), zuordnungen); err != nil {
+	neu, err := h.store.FaecherImportieren(r.Context(), zuordnungen)
+	if err != nil {
 		common.Gescheitert(w, err, "Die Fächer konnten nicht importiert werden. Es hat sich nichts geändert.")
 		return
 	}
@@ -47,7 +50,7 @@ func (h *Handler) HandleImportFaecher(w http.ResponseWriter, r *http.Request) {
 	for _, z := range zuordnungen {
 		kuerzel[z.Kuerzel] = true
 	}
-	common.RespondJSON(w, http.StatusOK, faecherImportAntwort{Lehrkraefte: len(kuerzel), Zuordnungen: len(zuordnungen), Unbekannt: unbekannt})
+	common.RespondJSON(w, http.StatusOK, faecherImportAntwort{Lehrkraefte: len(kuerzel), Zuordnungen: len(zuordnungen), Unbekannt: unbekannt, Neu: neu})
 }
 
 func leseTabelle(w http.ResponseWriter, r *http.Request) ([][]string, bool) {

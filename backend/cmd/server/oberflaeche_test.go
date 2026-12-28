@@ -8,18 +8,19 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
-
-	"github.com/go-chi/chi/v5/middleware"
 )
 
 const testseite = `<script src="/theme.js"></script><script>start()</script>`
+
+// programm ist lang genug, dass sich das Packen lohnt.
+var programm = strings.Repeat("programm();", 40)
 
 func hole(t *testing.T, pfad string) (antwort *httptest.ResponseRecorder, inhalt string) {
 	t.Helper()
 	dateien := fstest.MapFS{}
 	for name, text := range map[string]string{
-		"index.html": testseite, "theme.js": "design()", "_app/immutable/chunks/a1.js": "programm()",
-		"_app/immutable/assets/b2.css": "body{}", "_app/immutable/assets/c3.woff2": "wOF2",
+		"index.html": testseite, "theme.js": "design()", "_app/immutable/chunks/a1.js": programm,
+		"_app/immutable/assets/b2.css": programm, "_app/immutable/assets/c3.woff2": "wOF2", "_app/version.json": programm,
 	} {
 		dateien[name] = &fstest.MapFile{Data: []byte(text)}
 	}
@@ -31,7 +32,7 @@ func hole(t *testing.T, pfad string) (antwort *httptest.ResponseRecorder, inhalt
 	r.URL.Path = pfad
 	r.Header.Set("Accept-Encoding", "gzip")
 	antwort = httptest.NewRecorder()
-	middleware.Compress(5)(liefern).ServeHTTP(antwort, r)
+	packen(liefern).ServeHTTP(antwort, r)
 	var lesen io.Reader = antwort.Body
 	if antwort.Header().Get("Content-Encoding") == "gzip" {
 		if lesen, err = gzip.NewReader(antwort.Body); err != nil {
@@ -48,10 +49,11 @@ func hole(t *testing.T, pfad string) (antwort *httptest.ResponseRecorder, inhalt
 func TestOberflaecheDateien(t *testing.T) {
 	const fuerImmer = "public, max-age=31536000, immutable"
 	for pfad, soll := range map[string]struct{ inhalt, art, gepackt, haltbarkeit string }{
-		"/_app/immutable/chunks/a1.js":    {"programm()", "text/javascript", "gzip", fuerImmer},
-		"/_app/immutable/assets/b2.css":   {"body{}", "text/css", "gzip", fuerImmer},
+		"/_app/immutable/chunks/a1.js":    {programm, "text/javascript", "gzip", fuerImmer},
+		"/_app/immutable/assets/b2.css":   {programm, "text/css", "gzip", fuerImmer},
 		"/_app/immutable/assets/c3.woff2": {"wOF2", "font/woff2", "", fuerImmer}, // ist schon gepackt
-		"/theme.js":                       {"design()", "text/javascript", "gzip", "no-cache"},
+		"/_app/version.json":              {programm, "application/json", "gzip", "no-cache"},
+		"/theme.js":                       {"design()", "text/javascript", "", "no-cache"}, // zu klein
 	} {
 		w, inhalt := hole(t, pfad)
 		kopf := w.Header()

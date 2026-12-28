@@ -6,14 +6,17 @@ import (
 	"schul-orga/backend/internal/domain"
 )
 
-// MeldungMock bündelt die Attrappen für die offenen Meldungen und die Links, die mit einer Mail
-// entstehen (eingebettet im MockStore).
+// MeldungMock bündelt die Attrappen für die offenen Meldungen, die Links, die mit einer Mail
+// entstehen, und den Versand (eingebettet im MockStore).
 type MeldungMock struct {
+	Stau                  domain.Mailstau
 	OffeneMeldungenFunc   func(ctx context.Context, limit int) ([]domain.Protokolleintrag, error)
 	GemeldetFunc          func(ctx context.Context, nr int64) error
 	AnfrageLinkSetzenFunc func(ctx context.Context, beteiligungID int, token string) error
 	StatusLinkSetzenFunc  func(ctx context.Context, taskID int, token string) error
 }
+
+func (m *MeldungMock) Mailstau(context.Context) (domain.Mailstau, error) { return m.Stau, nil }
 
 func (m *MeldungMock) OffeneMeldungen(ctx context.Context, limit int) ([]domain.Protokolleintrag, error) {
 	if m.OffeneMeldungenFunc != nil {

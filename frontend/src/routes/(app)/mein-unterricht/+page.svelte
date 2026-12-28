@@ -1,8 +1,10 @@
 <!-- /mein-unterricht – was eine Lehrkraft im jüngsten veröffentlichten Schuljahr unterrichtet: je
-     Klasse und Fach die Stunden, dazu Summe und Soll. Vor der Veröffentlichung steht hier nichts. -->
+     Klasse und Fach die Stunden, dazu Summe und Soll. Vor der Veröffentlichung steht hier nichts, danach
+     von selbst. -->
 <script lang="ts">
     import { onMount } from "svelte";
     import { fehlertext } from "#lib/api/errors.ts";
+    import { neuLadenBei } from "#lib/api/live.svelte.ts";
     import { planung } from "#lib/api/planung.ts";
     import MeineSeite from "#lib/components/shell/MeineSeite.svelte";
     import Ladezustand from "#lib/components/ui/Ladezustand.svelte";
@@ -22,7 +24,10 @@
             fehler = fehlertext(e, "Ihr Unterricht konnte nicht geladen werden.");
         }
     }
-    onMount(laden);
+    onMount(() => {
+        void laden();
+        return neuLadenBei("planungsstand", laden);
+    });
 
     const stunden = (n: number) => n.toLocaleString("de-DE", { maximumFractionDigits: 1 });
     const summe = $derived(

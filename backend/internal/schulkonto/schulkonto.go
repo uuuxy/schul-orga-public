@@ -17,6 +17,12 @@ import (
 // ErrMailserver: Der Mailserver hat nicht geantwortet. Über Name und Passwort sagt das nichts.
 var ErrMailserver = errors.New("der Mailserver der Schule antwortet nicht")
 
+// HoechstensZugleich: so viele Verbindungen öffnet dieser Server höchstens. Ein Dovecot nimmt ab Werk 100
+// an, und die Mailprogramme der Schule brauchen auch welche.
+const HoechstensZugleich = 50
+
+var verbindungen = make(chan struct{}, HoechstensZugleich)
+
 // Mailserver: wo die Schulkonten liegen und zu welcher Domain sie gehören.
 type Mailserver struct {
 	Host, Port, Domain string
@@ -37,6 +43,12 @@ func (m Mailserver) PruefeSchulkonto(ctx context.Context, name, passwort string)
 }
 
 func anmelden(ctx context.Context, server string, tlsConfig *tls.Config, adresse, passwort string) error {
+	select {
+	case verbindungen <- struct{}{}:
+		defer func() { <-verbindungen }()
+	case <-ctx.Done():
+		return fmt.Errorf("%w: zu viele Anmeldungen zugleich", ErrMailserver)
+	}
 	leitung, err := (&tls.Dialer{Config: tlsConfig}).DialContext(ctx, "tcp", server)
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrMailserver, err)

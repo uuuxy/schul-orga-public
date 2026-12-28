@@ -82,6 +82,7 @@ type attrappe struct {
 	mails    map[string]string
 	anhaenge int
 	fehler   error
+	nurFuer  string // der Fehler gilt nur dieser Adresse
 }
 
 func (a *attrappe) GetDepartmentByID(context.Context, string) (*domain.Department, error) {
@@ -98,8 +99,11 @@ func (a *attrappe) Verschicken(m domain.Mail, anhaenge ...mail.Anhang) error {
 	if a.mails == nil {
 		a.mails = map[string]string{}
 	}
+	if a.fehler != nil && (a.nurFuer == "" || a.nurFuer == m.An) {
+		return a.fehler
+	}
 	a.mails[m.An], a.anhaenge = m.Text, len(anhaenge)
-	return a.fehler
+	return nil
 }
 
 // Die Mail geht an Person und Vertretung der Stelle; gemerkt wird erst, was hinaus ist.
@@ -124,6 +128,10 @@ func TestVerschicken(t *testing.T) {
 	if err := NeuerExport(a, a, config.FeaturesConfig{}).verschicken(context.Background()); err == nil || a.gemerkt != nil {
 		t.Errorf("nach einem Fehler gemerkt: %v (%v)", a.gemerkt, err)
 	}
+	a.nurFuer = "vertretung@schule.test"
+	if err := NeuerExport(a, a, config.FeaturesConfig{}).verschicken(context.Background()); err != nil || len(a.mails) != 1 || !slices.Equal(a.gemerkt, []int{1}) {
+		t.Errorf("die Person hat die Mail, die Vertretung nicht: %v, gemerkt %v (%v)", a.mails, a.gemerkt, err)
+	}
 	a = &attrappe{stelle: &domain.Department{}, antraege: []domain.Task{antrag(1, "2027-01-15", "")}}
 	if err := NeuerExport(a, a, config.FeaturesConfig{}).verschicken(context.Background()); err == nil || len(a.mails) != 0 {
 		t.Errorf("ohne Person verschickt: %v (%v)", a.mails, err)
@@ -131,6 +139,20 @@ func TestVerschicken(t *testing.T) {
 	a = &attrappe{stelle: stelle}
 	if err := NeuerExport(a, a, config.FeaturesConfig{}).verschicken(context.Background()); err != nil || len(a.mails) != 0 {
 		t.Errorf("ohne Neues verschickt: %v (%v)", a.mails, err)
+	}
+}
+
+// Antwortet der Mailserver am Montag um sieben nicht, wartet der Export keine Woche.
+func TestLauf(t *testing.T) {
+	jetzt := time.Now()
+	a := &attrappe{stelle: &domain.Department{ManagerEmail: "kalender@schule.test"}, antraege: []domain.Task{antrag(1, "2027-01-15", "")}, fehler: errors.New("aus")}
+	e := NeuerExport(a, a, config.FeaturesConfig{CalendarExportDay: jetzt.Weekday().String(), CalendarExportTime: jetzt.Format("15:04")})
+	if wieder := e.lauf(context.Background(), jetzt); !wieder.Equal(jetzt.Add(time.Hour)) {
+		t.Errorf("nach einem Fehler geht es weiter um %s", wieder)
+	}
+	a.fehler = nil
+	if wieder := e.lauf(context.Background(), jetzt); wieder.Sub(jetzt) < 6*24*time.Hour || len(a.mails) != 1 {
+		t.Errorf("nach dem Versand geht es weiter um %s, Mails %v", wieder, a.mails)
 	}
 }
 

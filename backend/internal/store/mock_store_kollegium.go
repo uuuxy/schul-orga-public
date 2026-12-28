@@ -84,7 +84,7 @@ func (m *KollegiumMock) SetzeMeineFaecher(_ context.Context, _ int, faecher []st
 	return m.Fehler
 }
 
-func (m *KollegiumMock) FaecherImportieren(_ context.Context, liste []domain.Fachzuordnung) error {
+func (m *KollegiumMock) FaecherImportieren(_ context.Context, liste []domain.Fachzuordnung) ([]string, error) {
 	m.Importiert = liste
-	return m.Fehler
+	return []string{"NEU"}, m.Fehler
 }

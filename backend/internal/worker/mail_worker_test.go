@@ -35,6 +35,7 @@ func (a *attrappe) MailGescheitert(_ context.Context, id int, grund string, wied
 	return nil
 }
 func (a *attrappe) MailsAufraeumen(context.Context) (int64, error) { return 0, nil }
+func (a *attrappe) MailsWiederFaellig(context.Context) error       { return nil }
 func (a *attrappe) Verschicken(m domain.Mail, _ ...mail.Anhang) error {
 	return a.fehler[m.An]
 }
@@ -43,7 +44,8 @@ func (a *attrappe) Verschicken(m domain.Mail, _ ...mail.Anhang) error {
 // nicht auf.
 func TestLeeren(t *testing.T) {
 	a := &attrappe{
-		mails:  []domain.Mail{{ID: 1, An: "a"}, {ID: 2, An: "weg"}, {ID: 3, An: "b"}, {ID: 4, An: "tippfehler"}, {ID: 5, An: "weg", Versuche: 11}},
+		mails: []domain.Mail{{ID: 1, An: "a"}, {ID: 2, An: "weg", Erstellt: time.Now()}, {ID: 3, An: "b"}, {ID: 4, An: "tippfehler", Erstellt: time.Now()},
+			{ID: 5, An: "weg", Erstellt: time.Now().Add(-domain.MailFrist)}},
 		fehler: map[string]error{"weg": errors.New("aus"), "tippfehler": mail.ErrAdresse},
 	}
 	NewMailWorker(a, a).leeren(context.Background())
@@ -54,17 +56,29 @@ func TestLeeren(t *testing.T) {
 	}
 }
 
+// Fällt das Versandkonto von Freitagmittag bis Montag aus, geht danach alles hinaus. Nach vier Tagen ist
+// Schluss, und nie wartet eine Mail länger als sechs Stunden.
 func TestNaechsterVersuch(t *testing.T) {
-	jetzt := time.Now()
-	var gesamt time.Duration
-	for gescheitert := range 11 {
-		pause := naechsterVersuch(gescheitert, errors.New("aus"), jetzt).Sub(jetzt)
-		if pause > 6*time.Hour {
-			t.Errorf("Pause nach %d Versuchen: %s", gescheitert+1, pause)
+	aus, erstellt := errors.New("aus"), time.Now()
+	jetzt, m := erstellt, domain.Mail{Erstellt: erstellt}
+	for {
+		wieder := naechsterVersuch(m, aus, jetzt)
+		if wieder == nil {
+			break
 		}
-		gesamt += pause
+		if pause := wieder.Sub(jetzt); pause < time.Minute || pause > 6*time.Hour {
+			t.Fatalf("Pause nach %d Versuchen: %s", m.Versuche+1, pause)
+		}
+		jetzt = *wieder
+		m.Versuche++
 	}
-	if gesamt < 20*time.Hour {
-		t.Errorf("Nach %s ist Schluss, ein Ausfall über Nacht soll nichts kosten", gesamt)
+	if gesamt := jetzt.Sub(erstellt); gesamt < 72*time.Hour || gesamt > 5*24*time.Hour {
+		t.Errorf("nach %s und %d Versuchen ist Schluss", gesamt, m.Versuche)
+	}
+	if naechsterVersuch(domain.Mail{Erstellt: erstellt, Versuche: 500}, aus, erstellt) == nil {
+		t.Error("viele Neustarts dürfen keine Mail kosten")
+	}
+	if naechsterVersuch(domain.Mail{Erstellt: erstellt}, mail.ErrAdresse, erstellt) != nil {
+		t.Error("eine Adresse, die es nicht gibt, gibt es auch später nicht")
 	}
 }

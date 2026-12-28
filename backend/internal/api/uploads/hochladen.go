@@ -28,6 +28,9 @@ const (
 	hoechstensLange = 5 * time.Minute
 	// Was die Anfrage neben der Datei mitbringt: Trennzeilen und Kopfzeilen des Formulars.
 	umschlagBytes = 1 << 16
+	// So viele Dateien ohne Antrag je Person. Das Formular nimmt fünf und lädt sie erst beim Absenden hoch;
+	// ohne Grenze füllte ein einziges Konto die Platte, bevor nachts jemand aufräumt.
+	hoechstensWartende = 50
 )
 
 // imBrowser: was der Browser selbst zeigt; alles andere lädt er herunter.
@@ -39,8 +42,11 @@ var imBrowser = []string{"image/jpeg", "image/png", "image/gif", "image/webp", "
 var erlaubt = append([]string{"application/zip"}, imBrowser...)
 
 // UploadAttachment: POST /attachments/upload. Zu einem Antrag gehört der Anhang erst, wenn dieser
-// gesendet ist; bis dahin räumt CleanupOrphanedAttachments ihn nach einem Tag wieder weg.
+// gesendet ist; bis dahin räumt VerwaisteAnhaengeLoeschen ihn nach einem Tag wieder weg.
 func (h *Handler) UploadAttachment(w http.ResponseWriter, r *http.Request) {
+	if !h.nochPlatz(w, r) {
+		return
+	}
 	datei, err := empfangen(w, r)
 	if err != nil {
 		nichtAngekommen(w, err)
@@ -74,6 +80,20 @@ func (h *Handler) UploadAttachment(w http.ResponseWriter, r *http.Request) {
 	// Ohne den Dateinamen: Darin stehen auch mal Namen von Schülerinnen und Schülern.
 	slog.Info("Anhang hochgeladen", "attachment_id", anhang.ID, "bytes", groesse, "typ", typ)
 	common.RespondJSON(w, http.StatusCreated, anhang)
+}
+
+// nochPlatz antwortet selbst, wenn schon zu viele Dateien der Person auf einen Antrag warten.
+func (h *Handler) nochPlatz(w http.ResponseWriter, r *http.Request) bool {
+	n, err := h.store.WartendeAnhaenge(r.Context(), auth.Adresse(r))
+	if err != nil {
+		common.Gescheitert(w, err, nichtGespeichert)
+		return false
+	}
+	if n >= hoechstensWartende {
+		common.RespondError(w, http.StatusTooManyRequests, "Von Ihnen warten schon 50 Dateien auf einen Antrag. Senden Sie erst einen ab; was übrig bleibt, ist morgen weg.")
+		return false
+	}
+	return true
 }
 
 // empfangen öffnet die Datei im Formular (Feld „file“). Gelesen wird sie nach und nach und geht gleich

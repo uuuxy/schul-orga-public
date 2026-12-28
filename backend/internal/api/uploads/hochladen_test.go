@@ -60,10 +60,10 @@ func TestUploadAttachment(t *testing.T) {
 	} {
 		t.Run(f.name, func(t *testing.T) {
 			var gespeichert domain.Attachment
-			repo := &store.MockStore{CreateAttachmentFunc: func(_ context.Context, a domain.Attachment) (int, error) {
+			repo := &store.MockStore{AnhangMock: store.AnhangMock{CreateAttachmentFunc: func(_ context.Context, a domain.Attachment) (int, error) {
 				gespeichert = a
 				return 7, nil
-			}}
+			}}}
 			ordner := t.TempDir()
 			koerper, typ := formular(t, f.datei, f.inhalt)
 			r := httptest.NewRequest(http.MethodPost, "/", koerper)
@@ -95,7 +95,7 @@ func TestUploadAttachment(t *testing.T) {
 // Die Datei geht nach und nach auf die Platte. Läge sie ganz im Speicher, reichte er nicht mehr, sobald
 // siebzig Leute zugleich ein Foto von 10 MB schicken: Der Server startete dann neu (gemessen am 27.12.2026).
 func TestUploadAttachment_LiegtNieGanzImSpeicher(t *testing.T) {
-	repo := &store.MockStore{CreateAttachmentFunc: func(context.Context, domain.Attachment) (int, error) { return 7, nil }}
+	repo := &store.MockStore{AnhangMock: store.AnhangMock{CreateAttachmentFunc: func(context.Context, domain.Attachment) (int, error) { return 7, nil }}}
 	koerper, typ := formular(t, "gross.png", append(png, make([]byte, hoechstensBytes-len(png))...))
 	r := httptest.NewRequest(http.MethodPost, "/", koerper)
 	r.Header.Set("Content-Type", typ)
@@ -109,12 +109,28 @@ func TestUploadAttachment_LiegtNieGanzImSpeicher(t *testing.T) {
 	}
 }
 
+// Wer schon 50 Dateien ohne Antrag liegen hat, kann keine weitere ablegen: Ein einziges Konto füllte
+// sonst die Platte.
+func TestUploadAttachment_ZuVieleOhneAntrag(t *testing.T) {
+	for wartende, code := range map[int]int{hoechstensWartende - 1: http.StatusCreated, hoechstensWartende: http.StatusTooManyRequests} {
+		ordner := t.TempDir()
+		koerper, typ := formular(t, "bild.png", png)
+		r := httptest.NewRequest(http.MethodPost, "/", koerper)
+		r.Header.Set("Content-Type", typ)
+		w := httptest.NewRecorder()
+		pruefling(ordner, &store.MockStore{AnhangMock: store.AnhangMock{Wartende: wartende}}).UploadAttachment(w, r)
+		if liegt, _ := os.ReadDir(ordner); w.Code != code || (len(liegt) > 0) != (code == http.StatusCreated) {
+			t.Errorf("%d warten: %d %s, im Ordner %v", wartende, w.Code, w.Body, liegt)
+		}
+	}
+}
+
 // Bricht die Verbindung ab, bleibt keine halbe Datei liegen.
 func TestUploadAttachment_Abgebrochen(t *testing.T) {
-	repo := &store.MockStore{CreateAttachmentFunc: func(context.Context, domain.Attachment) (int, error) {
+	repo := &store.MockStore{AnhangMock: store.AnhangMock{CreateAttachmentFunc: func(context.Context, domain.Attachment) (int, error) {
 		t.Error("eingetragen")
 		return 7, nil
-	}}
+	}}}
 	ganz, typ := formular(t, "bild.png", append(png, make([]byte, 5000)...))
 	for _, bis := range []int{20, 300, 4000} {
 		ordner := t.TempDir()
@@ -137,7 +153,7 @@ func TestUploadAttachment_Abgebrochen(t *testing.T) {
 // Ein Anhang darf länger unterwegs sein als eine gewöhnliche Anfrage, auch durch alle Hüllen, die der
 // Server um die Antwort legt. Vorher brach er ab und meldete „zu groß“.
 func TestUploadAttachment_LangsameVerbindung(t *testing.T) {
-	repo := &store.MockStore{CreateAttachmentFunc: func(context.Context, domain.Attachment) (int, error) { return 7, nil }}
+	repo := &store.MockStore{AnhangMock: store.AnhangMock{CreateAttachmentFunc: func(context.Context, domain.Attachment) (int, error) { return 7, nil }}}
 	h := http.HandlerFunc(pruefling(t.TempDir(), repo).UploadAttachment)
 	server := httptest.NewUnstartedServer(util.SlogRequestLogger(false)(h))
 	server.Config.ReadTimeout = 100 * time.Millisecond

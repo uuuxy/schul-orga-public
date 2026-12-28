@@ -44,6 +44,7 @@
                     <FreigabeKarte
                         {antrag}
                         beteiligung={antrag.beteiligung}
+                        zugeklappt={!persoenlich.gefragt.includes(antrag)}
                         antworten={(zustimmung, text) => freigaben.antworten(antrag.id, zustimmung, text)}
                         kommentieren={(text) => anmerkungen.kommentieren(antrag.id, text)}
                         geantwortet={persoenlich.laden}

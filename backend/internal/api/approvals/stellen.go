@@ -64,7 +64,9 @@ func (h *Handler) Beteiligen(w http.ResponseWriter, r *http.Request) {
 		common.RespondError(w, http.StatusBadRequest, "„"+stelle.Rolle()+"“ hat keine Adresse. Tragen Sie sie unter Einstellungen → Abteilungen ein.")
 		return
 	}
-	err = h.store.CreateTaskApproval(r.Context(), beteiligung, auth.Adresse(r))
+	if err == nil {
+		err = h.store.CreateTaskApproval(r.Context(), beteiligung, auth.Adresse(r))
+	}
 	h.geaendert(w, err, "Die Stelle konnte nicht beteiligt werden.")
 }
 

@@ -126,7 +126,7 @@ Text läuft damit nie.
 | Was | gezählt je | Grenze | Zeitfenster | Variable |
 | --- | ---------- | ------ | ----------- | -------- |
 | Anmeldung | Konto und Internetadresse | 15 | 1 Minute | `LOGIN_RATE_LIMIT` |
-| Anmeldung, alle Konten | Internetadresse | 300 | 1 Minute | das Zwanzigfache davon |
+| Falsche Passwörter, alle Konten | Internetadresse | 60 | 1 Minute | das Vierfache davon |
 | Antrag stellen, Datei hochladen | Person | 200 | 1 Stunde | `TASK_CREATE_RATE_LIMIT` |
 | Alles zusammen | Person | 1000 | 1 Minute | `API_RATE_LIMIT` |
 | Alles ohne Anmeldung | Internetadresse | 10 000 | 1 Minute | das Zehnfache davon |
@@ -135,6 +135,12 @@ Aus der Schule kommen alle über dieselbe Internetadresse. Deshalb zählt je Per
 was sich so zählen lässt: Wer sich vertippt oder Passwörter durchprobiert, sperrt niemanden sonst
 aus (`common.ZuViele`). Hinter dem Proxy (`TRUST_PROXY`) gilt der letzte Eintrag in
 `X-Forwarded-For`, den er selbst anhängt; einen mitgebrachten Kopf glaubt der Server nicht.
+
+Der Mailserver der Schule (Dovecot) hat eine eigene Bremse: Nach falschen Passwörtern lässt er jede
+weitere Anmeldung von derselben Adresse bis zu 15 Sekunden warten, und für ihn kommen alle von diesem
+Server. Damit ein Fremder so niemanden aussperrt, wartet die Anmeldung 20 Sekunden, und von einer
+Internetadresse gehen höchstens 20 zugleich zum Mailserver, insgesamt höchstens 50
+(`auth/anmeldebremse.go`, `schulkonto.HoechstensZugleich`).
 
 Bei Überschreitung: `429` mit `Retry-After` und einem Satz, wie lange zu warten ist.
 

@@ -2,18 +2,25 @@
 # Vollständige Prüfung vor jedem Push, dieselben Schritte wie die CI. Eingerichtet mit
 # ./scripts/install-hooks.sh. Was hier rot ist, wäre auf GitHub auch rot geworden.
 #
+# Was nicht voneinander abhängt, läuft zugleich. Von einem Schritt, der scheitert, steht am Ende alles
+# da, von den anderen nur, dass sie grün sind.
+#
 # Ein nicht erreichbarer Audit-Endpunkt (npm-audit-gate.sh, Exit 2) hält den Push nicht auf:
 # Ein fremder Ausfall ist kein Befund.
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel)" || exit 1
+ABLAGE="$(mktemp -d)"
+trap 'rm -rf "$ABLAGE"' EXIT
+NAMEN=()
 
 schritt() {
-  echo "▸ $1"
+  local nr=${#NAMEN[@]}
+  NAMEN+=("$1")
   shift
-  if ! "$@"; then
-    echo "✗ Push abgebrochen: $*"
-    exit 1
-  fi
+  {
+    "$@" >"$ABLAGE/$nr.aus" 2>&1
+    echo $? >"$ABLAGE/$nr.ende"
+  } &
 }
 
 schritt "go vet" bash -c 'cd backend && go vet ./...'
@@ -22,6 +29,8 @@ schritt "Vitest mit den Ratschen für Dateigröße und Farben" pnpm --dir fronte
 schritt "deadcode" ./scripts/deadcode-gate.sh
 schritt "govulncheck" ./scripts/govulncheck-gate.sh
 schritt "gosec" ./scripts/gosec-gate.sh
+schritt "Wächter" ./scripts/waechter-test.sh
+schritt "pnpm audit" ./scripts/npm-audit-gate.sh
 
 # End-to-End braucht ein lokales Postgres (scripts/e2e.sh legt darin eine Wegwerf-Datenbank
 # an). Läuft keines, sagt der Hook das, statt still weniger zu prüfen.
@@ -31,11 +40,21 @@ else
   echo "⚠ Kein Postgres erreichbar: End-to-End-Tests übersprungen (die CI führt sie aus)."
 fi
 
-echo "▸ pnpm audit"
-./scripts/npm-audit-gate.sh
-case $? in
-0) ;;
-2) echo "⚠ Audit-Endpunkt nicht erreichbar, pnpm audit übersprungen." ;;
-*) echo "✗ Push abgebrochen: pnpm audit" && exit 1 ;;
-esac
+echo "▸ ${#NAMEN[@]} Prüfungen laufen zugleich …"
+wait
+
+ROT=0
+for nr in "${!NAMEN[@]}"; do
+  ende="$(cat "$ABLAGE/$nr.ende" 2>/dev/null || echo "abgebrochen")"
+  if [ "$ende" = 0 ]; then
+    echo "✓ ${NAMEN[nr]}"
+  elif [ "$ende" = 2 ] && [ "${NAMEN[nr]}" = "pnpm audit" ]; then
+    echo "⚠ Audit-Endpunkt nicht erreichbar, pnpm audit übersprungen."
+  else
+    echo "✗ ${NAMEN[nr]} ($ende):"
+    cat "$ABLAGE/$nr.aus"
+    ROT=1
+  fi
+done
+[ "$ROT" = 0 ] || { echo "✗ Push abgebrochen." && exit 1; }
 echo "✓ pre-push bestanden."

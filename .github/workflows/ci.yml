@@ -12,10 +12,10 @@ permissions:
 
 jobs:
   # ============================================
-  # DOKUMENTATION: Markdown
+  # DOKUMENTATION UND BETRIEB: Markdown, Wächter
   # ============================================
   config-validation:
-    name: Docs
+    name: Docs und Wächter
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -25,6 +25,9 @@ jobs:
         uses: DavidAnson/markdownlint-cli2-action@v25
         with:
           globs: 'docs/**/*.md'
+
+      - name: Wächter (waechter.sh)
+        run: ./scripts/waechter-test.sh
 
   # ============================================
   # FRONTEND: Lint, Type Check, Build

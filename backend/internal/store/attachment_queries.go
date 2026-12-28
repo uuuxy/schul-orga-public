@@ -24,6 +24,16 @@ func (s *Store) CreateAttachment(ctx context.Context, a domain.Attachment) (int,
 	return id, err
 }
 
+// WartendeAnhaenge zählt, was jemand hochgeladen hat, ohne dass es zu einem Antrag gehört.
+func (s *Store) WartendeAnhaenge(ctx context.Context, adresse string) (n int, err error) {
+	err = s.db.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM attachments WHERE task_id IS NULL AND hochgeladen_von = $1`, adresse).Scan(&n)
+	if err != nil {
+		return 0, fmt.Errorf("WartendeAnhaenge: %w", err)
+	}
+	return n, nil
+}
+
 // GetAllAttachmentsMap liefert zu jedem dieser Anträge seine Anhänge, mit einer Abfrage für alle.
 func (s *Store) GetAllAttachmentsMap(ctx context.Context, taskIDs []int) (map[int][]domain.Attachment, error) {
 	if len(taskIDs) == 0 {

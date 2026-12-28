@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { TaskStatus } from '#lib/types/domain.ts';
 import type { Ereignis } from '#lib/models/task.ts';
-import { buildTimeline } from './verlauf';
+import { abDerEntscheidung, buildTimeline } from './verlauf';
 
 const e = (art: Ereignis['art'], extra: Partial<Ereignis> = {}): Ereignis => ({ art, zeit: '2024-01-05T08:00:00Z', ...extra });
 const zeilen = (status: TaskStatus, verlauf: Ereignis[]) =>
@@ -113,5 +113,21 @@ describe('buildTimeline', () => {
             verlauf: [e('eingereicht', { zeit: '2024-01-01T08:00:00Z' }), e('einwand', { stelle: 'Zweigleitung', zeit: undefined })],
         });
         expect(schritte.map((s) => s.zeit)).toEqual(['2024-01-01T08:00:00Z', undefined]);
+    });
+});
+
+describe('abDerEntscheidung', () => {
+    it('zeigt die letzte Entscheidung mit Begründung und was danach kam', () => {
+        const verlauf = [
+            e('eingereicht'),
+            e('genehmigt'),
+            e('wieder_geoeffnet'),
+            e('abgelehnt', { text: 'Halle belegt' }),
+            e('kommentar', { von: 'WEB', text: 'Schade' }),
+        ];
+        expect(abDerEntscheidung({ status: TaskStatus.Rejected, verlauf }).map((s) => s.text)).toEqual(['abgelehnt: Halle belegt', 'Kommentar: Schade']);
+    });
+    it('zeigt alles, wo keine Entscheidung aufgezeichnet ist', () => {
+        expect(abDerEntscheidung({ status: TaskStatus.Approved, verlauf: [e('eingereicht')] })).toHaveLength(1);
     });
 });

@@ -7,12 +7,9 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
-	"time"
 
 	"schul-orga/backend/internal/api/common"
-	"schul-orga/backend/internal/config"
 	"schul-orga/backend/internal/schulkonto"
-	"schul-orga/backend/internal/util"
 )
 
 // IMAPLogin meldet mit Benutzername und Passwort des Schulkontos an. Wer das ist, fragt die
@@ -22,19 +19,35 @@ func (h *Handler) IMAPLogin(w http.ResponseWriter, r *http.Request) {
 	if !ok || h.zuVieleVersuche(w, r, zugang.Username) {
 		return
 	}
-	email, err := h.pruefeZugang(r.Context(), zugang)
+	ctx, abbrechen := context.WithTimeout(r.Context(), anmeldenHoechstens)
+	defer abbrechen()
+	gehen, ok := h.schlange.anstellen(ctx, h.vonWo(r))
+	if !ok {
+		mailserverAntwortetNicht(w, errors.New("zu viele Anmeldungen zugleich von einer Adresse"))
+		return
+	}
+	defer gehen()
+	if h.zuVieleFalsche(w, r) {
+		return
+	}
+	email, err := h.pruefeZugang(ctx, zugang)
 	if errors.Is(err, schulkonto.ErrMailserver) {
-		slog.Error("Anmeldung nicht möglich", "error", err)
-		common.RespondError(w, http.StatusServiceUnavailable, "Die Anmeldung geht gerade nicht, weil der Mailserver der Schule nicht antwortet. Bitte versuchen Sie es in ein paar Minuten noch einmal.")
+		mailserverAntwortetNicht(w, err)
 		return
 	}
 	if err != nil {
+		h.falschesPasswort(r)
 		// Ohne Benutzernamen: In diesem Feld landet auch mal ein Passwort.
 		slog.Warn("Anmeldung am Mailserver der Schule fehlgeschlagen", "error", err)
 		common.RespondError(w, http.StatusUnauthorized, "Anmeldung fehlgeschlagen. Bitte prüfen Sie Benutzername und Passwort.")
 		return
 	}
 	h.einlassen(w, r, strings.ToLower(email)) // „Weber“ und „weber“ sind eine Person
+}
+
+func mailserverAntwortetNicht(w http.ResponseWriter, grund error) {
+	slog.Error("Anmeldung nicht möglich", "error", grund)
+	common.RespondError(w, http.StatusServiceUnavailable, "Die Anmeldung geht gerade nicht, weil der Mailserver der Schule nicht antwortet. Bitte versuchen Sie es in ein paar Minuten noch einmal.")
 }
 
 // einlassen beginnt die Sitzung. Ein Postfach der Schule allein genügt nicht, das haben vielleicht
@@ -65,20 +78,6 @@ func (h *Handler) hatZugang(ctx context.Context, email string) (bool, error) {
 	return h.store.HatZugang(ctx, email)
 }
 
-// versucheJeAdresse: so viele Konten dürfen sich in einer Minute von einer Adresse aus anmelden, mal
-// LOGIN_RATE_LIMIT. Aus der Schule kommen alle über dieselbe.
-const versucheJeAdresse = 20
-
-// zuVieleVersuche bremst, wer Passwörter durchprobiert, an einem Konto oder an vielen, ohne dabei die
-// anderen in der Schule auszusperren; schreibt selbst die Fehlerantwort.
-func (h *Handler) zuVieleVersuche(w http.ResponseWriter, r *http.Request, name string) bool {
-	jeKonto := h.config.Security.LoginRateLimit
-	jeAdresse := config.RateLimitConfig{MaxRequests: versucheJeAdresse * jeKonto.MaxRequests, Window: jeKonto.Window}
-	adresse := util.GetClientIP(r, h.config.Security.TrustProxy)
-	konto, _, _ := strings.Cut(strings.ToLower(strings.TrimSpace(name)), "@")
-	return common.ZuViele(w, "anmelden", adresse, jeAdresse) || common.ZuViele(w, "anmelden", adresse+" "+konto, jeKonto)
-}
-
 // pruefeZugang fragt den Mailserver der Schule und liefert die Adresse. In der Entwicklung und in den
 // Tests (DISABLE_AUTH, in der Produktion startet der Server so nicht) gilt jeder Name.
 func (h *Handler) pruefeZugang(ctx context.Context, z Zugangsdaten) (string, error) {
@@ -89,10 +88,7 @@ func (h *Handler) pruefeZugang(ctx context.Context, z Zugangsdaten) (string, err
 		}
 		return z.Username + "@" + h.schuldomain(), nil
 	}
-	ctx, abbrechen := context.WithTimeout(ctx, 10*time.Second)
-	defer abbrechen()
-	server := schulkonto.Mailserver{Host: h.config.Email.IMAPHost, Port: h.config.Email.IMAPPort, Domain: h.schuldomain()}
-	return server.PruefeSchulkonto(ctx, z.Username, z.Password)
+	return h.pruefen(ctx, z.Username, z.Password)
 }
 
 // schuldomain steht in den Adressen der Schule hinter dem @. Ohne Mailserver (DISABLE_AUTH) ist es

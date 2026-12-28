@@ -45,22 +45,29 @@ func (e *Export) Starten(ctx context.Context) {
 		slog.Info("Kalender-Export: ausgeschaltet")
 		return
 	}
+	naechster := naechsterLauf(time.Now(), e.cfg.CalendarExportDay, e.cfg.CalendarExportTime)
 	for {
-		naechster := naechsterLauf(time.Now(), e.cfg.CalendarExportDay, e.cfg.CalendarExportTime)
 		slog.Info("Kalender-Export: geplant", "am", naechster.Format("02.01.2006 15:04"))
 		select {
 		case <-ctx.Done():
 			return
 		case <-time.After(time.Until(naechster)):
-			if err := e.verschicken(ctx); err != nil {
-				slog.Error("Kalender-Export: nicht verschickt, nächster Versuch in einer Woche", "error", err)
-			}
+			naechster = e.lauf(ctx, time.Now())
 		}
 	}
 }
 
-// verschicken schickt, was der Schulkalender noch nicht weiß. Gemerkt wird es erst, wenn die Mails
-// hinaus sind; scheitert eine, kommt nächste Woche alles noch einmal.
+// lauf verschickt und sagt, wann es weitergeht: nächste Woche, nach einem Fehler in einer Stunde.
+func (e *Export) lauf(ctx context.Context, jetzt time.Time) time.Time {
+	if err := e.verschicken(ctx); err != nil {
+		slog.Error("Kalender-Export: nicht verschickt, nächster Versuch in einer Stunde", "error", err)
+		return jetzt.Add(time.Hour)
+	}
+	return naechsterLauf(jetzt, e.cfg.CalendarExportDay, e.cfg.CalendarExportTime)
+}
+
+// verschicken schickt, was der Schulkalender noch nicht weiß. Gemerkt wird es erst, wenn die Mail
+// hinaus ist, an die Person oder ihre Vertretung.
 func (e *Export) verschicken(ctx context.Context) error {
 	stelle, err := e.speicher.GetDepartmentByID(ctx, domain.StelleKalender)
 	if err != nil {
@@ -87,18 +94,37 @@ func (e *Export) verschicken(ctx context.Context) error {
 			{Name: fmt.Sprintf("schultermine_kw%d.csv", kw), Typ: "text/csv; charset=utf-8", Inhalt: lanisCSV(neu)},
 		}
 	}
-	for _, an := range stelle.Adressen() {
-		mail := domain.Mail{An: an, Betreff: fmt.Sprintf("Schultermine, Kalenderwoche %d", kw), Text: text(neu, abgesagt)}
-		if err := e.versand.Verschicken(mail, anhaenge...); err != nil {
-			return err
-		}
+	nachricht := domain.Mail{Betreff: fmt.Sprintf("Schultermine, Kalenderwoche %d", kw), Text: text(neu, abgesagt)}
+	if err := e.anStelle(stelle.Adressen(), nachricht, anhaenge); err != nil {
+		return err
 	}
 	ids := make([]int, len(antraege))
 	for i, a := range antraege {
 		ids[i] = a.ID
 	}
 	slog.Info("Kalender-Export: verschickt", "neu", len(neu), "abgesagt", len(abgesagt))
-	return e.speicher.MerkeExport(ctx, ids)
+	if err := e.speicher.MerkeExport(ctx, ids); err != nil {
+		slog.Error("Kalender-Export: verschickt, aber nicht gemerkt, nächste Woche kommt alles noch einmal", "error", err)
+	}
+	return nil
+}
+
+// anStelle scheitert nur, wenn niemand die Mail bekam. Hat eine der beiden sie, stünde beim nächsten
+// Versuch alles doppelt im Schulkalender.
+func (e *Export) anStelle(adressen []string, m domain.Mail, anhaenge []mail.Anhang) error {
+	var fehler []error
+	for _, m.An = range adressen {
+		if err := e.versand.Verschicken(m, anhaenge...); err != nil {
+			fehler = append(fehler, fmt.Errorf("an %s: %w", m.An, err))
+		}
+	}
+	if len(fehler) == len(adressen) {
+		return errors.Join(fehler...)
+	}
+	if len(fehler) > 0 {
+		slog.Error("Kalender-Export: nur an eine von zwei Adressen verschickt", "error", errors.Join(fehler...))
+	}
+	return nil
 }
 
 // aufteilen trennt die genehmigten Termine von denen, die nicht mehr stattfinden.

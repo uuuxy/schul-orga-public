@@ -25,11 +25,22 @@ describe('zellenEintraege', () => {
 });
 
 describe('zellenTon', () => {
-    it('one wish is a candidate, several are a decision, an assignment settles the cell', () => {
-        expect(zellenTon(zellenEintraege([], []))).toBe('leer');
-        expect(zellenTon(zellenEintraege([wunsch('FLA', 1)], []))).toBe('kandidat');
-        expect(zellenTon(zellenEintraege([wunsch('FLA', 1), wunsch('PFL', 1)], []))).toBe('konflikt');
+    const ton = (stufen: number[], konfliktImVorschlag?: boolean) =>
+        zellenTon(zellenEintraege(stufen.map((stufe, i) => wunsch(`L${i}`, stufe)), []), konfliktImVorschlag);
+
+    it('wer es sich als Einziger am stärksten wünscht, ist ein klarer Kandidat', () => {
+        expect(ton([])).toBe('leer');
+        expect(ton([3])).toBe('kandidat');
+        expect(ton([2, 1, 2])).toBe('kandidat');
+    });
+    it('gleich starke Wünsche sind ein Konflikt, eine Zuteilung entscheidet ihn', () => {
+        expect(ton([1, 1])).toBe('konflikt');
+        expect(ton([3, 2, 2])).toBe('konflikt');
         expect(zellenTon(zellenEintraege([wunsch('FLA', 1), wunsch('PFL', 1)], [zuteilung('FLA')]))).toBe('entschieden');
+    });
+    it('ist der Vorschlag offen, gilt sein Urteil: Er kennt auch die Stunden', () => {
+        expect(ton([1, 2, 2], true)).toBe('konflikt'); // die erste Lehrkraft hat ihre Stunden schon
+        expect(ton([1, 1], false)).toBe('leer'); // beide haben sie schon
     });
 });
 

@@ -2,19 +2,20 @@
     /**
      * /meine-antraege – die eigenen Anträge der Lehrkraft.
      *
-     * Jeder Antrag mit seinem Verlauf, wie eine Sendungsverfolgung: eingereicht →
-     * beteiligte Stellen → Schulleitung.
+     * Jeder Antrag mit seinem Verlauf, wie eine Sendungsverfolgung: eingereicht → beteiligte Stellen →
+     * Schulleitung. Ist entschieden, steht nur noch die Entscheidung da, der Rest ist zugeklappt.
      */
     import { onMount } from "svelte";
     import MeineSeite from "#lib/components/shell/MeineSeite.svelte";
     import Icon from "#lib/components/ui/Icon.svelte";
     import Leerzustand from "#lib/components/ui/Leerzustand.svelte";
     import ApprovalTimeline from "#lib/components/task/ApprovalTimeline.svelte";
-    import { buildTimeline } from "#lib/components/task/verlauf.ts";
+    import { abDerEntscheidung, buildTimeline } from "#lib/components/task/verlauf.ts";
     import Angaben from "#lib/components/task/Angaben.svelte";
     import AnhangListe from "#lib/components/task/AnhangListe.svelte";
     import KommentarFeld from "#lib/components/task/KommentarFeld.svelte";
     import AntragKarteKopf from "#lib/components/task/AntragKarteKopf.svelte";
+    import Aufklapper from "#lib/components/ui/Aufklapper.svelte";
     import Ladezustand from "#lib/components/ui/Ladezustand.svelte";
     import Dialog from "#lib/components/ui/Dialog.svelte";
     import { anmerkungen } from "#lib/api/anmerkungen.ts";
@@ -83,18 +84,15 @@
     <li class="rounded-2xl bg-surface-container-lowest p-4 aria-[current]:ring-2 aria-[current]:ring-primary sm:p-5" {@attach ansteuern(antrag.id)}>
         <AntragKarteKopf {antrag} />
         <div class="mt-4 sm:pl-15">
-            <ApprovalTimeline schritte={buildTimeline(antrag)} kompakt />
+            <ApprovalTimeline schritte={istOffen(antrag) ? buildTimeline(antrag) : abDerEntscheidung(antrag)} kompakt />
             <div class="mt-3 flex flex-wrap items-start gap-x-6 gap-y-4">
-                <details class="group open:w-full">
-                    <summary class="btn-text btn-sm -ml-3 inline-flex cursor-pointer list-none items-center gap-1.5">
-                        Angaben
-                        <Icon name="expand_more" groesse={18} class="transition-transform group-open:rotate-180" />
-                    </summary>
-                    <div class="mt-3 space-y-4">
-                        <Angaben {antrag} />
-                        {#if antrag.attachments.length}<AnhangListe anhaenge={antrag.attachments} />{/if}
-                    </div>
-                </details>
+                <Aufklapper titel="Angaben">
+                    <Angaben {antrag} />
+                    {#if antrag.attachments.length}<AnhangListe anhaenge={antrag.attachments} />{/if}
+                </Aufklapper>
+                {#if !istOffen(antrag)}
+                    <Aufklapper titel="Verlauf"><ApprovalTimeline schritte={buildTimeline(antrag)} kompakt /></Aufklapper>
+                {/if}
                 {#if antrag.darf.includes("kommentieren")}
                     <KommentarFeld id={antrag.id} kommentieren={(text) => kommentieren(antrag.id, text)} zugeklappt />
                 {/if}

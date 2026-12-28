@@ -33,3 +33,50 @@ test('Hinter dem Namen steht die Domain der Schule, auch wer die ganze Adresse e
     await page.getByRole('button', { name: 'Anmelden' }).click();
     await expect(page.getByRole('button', { name: 'Konto von weber@schule.test' })).toBeVisible();
 });
+
+test('Lässt sich der Mailserver der Schule Zeit, steht das da, und danach geht es weiter', async ({ page }) => {
+    let weiter = () => {};
+    await page.route('**/api/auth/imap-login', async (anfrage) => {
+        await new Promise<void>((los) => (weiter = los));
+        await anfrage.continue();
+    });
+    await page.goto('/login');
+    await page.getByRole('textbox', { name: 'Schul-E-Mail-Adresse' }).fill('mueller');
+    await page.getByLabel('E-Mail-Passwort').fill('e2e');
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('status').filter({ hasText: 'lässt sich gerade Zeit' })).toBeVisible();
+    weiter();
+    await page.waitForURL((url) => url.pathname === '/');
+});
+
+test('Antwortet der Server beim Öffnen nicht, steht das da statt der Anmeldung, und danach geht es weiter', async ({ browser }) => {
+    const lehrkraft = await person(browser, 'mueller');
+    let ausgefallen = true;
+    await lehrkraft.route('**/api/auth/check', (anfrage) => (ausgefallen ? anfrage.fulfill({ status: 503, json: { error: 'nicht bereit' } }) : anfrage.continue()));
+    const erneut = lehrkraft.getByRole('button', { name: 'Erneut versuchen' });
+    for (const pfad of ['/meine-antraege', '/login']) {
+        ausgefallen = true;
+        await lehrkraft.goto(pfad);
+        await expect(lehrkraft.getByRole('alert')).toContainText('Der Server antwortet gerade nicht.');
+        await expect(lehrkraft.getByLabel('E-Mail-Passwort')).toHaveCount(0);
+        await erneut.click();
+        await expect(erneut).toBeVisible();
+        await expect(lehrkraft).toHaveURL((url) => url.pathname === pfad);
+        ausgefallen = false;
+        await erneut.click();
+        await expect(lehrkraft.getByRole('button', { name: 'Konto von mueller@schule.test' })).toBeVisible();
+    }
+});
+
+test('Meldet sich am selben Rechner die nächste Person an, ist nichts mehr geladen, was die vorige sah', async ({ browser }) => {
+    const rechner = await person(browser, 'admin');
+    await rechner.evaluate(() => Object.assign(window, { vonDerVorigen: true }));
+    await rechner.getByRole('button', { name: 'Konto von admin@schule.test' }).click();
+    await rechner.getByRole('menuitem', { name: 'Abmelden' }).click();
+    await rechner.getByRole('textbox', { name: 'Schul-E-Mail-Adresse' }).fill('mueller');
+    await rechner.getByLabel('E-Mail-Passwort').fill('e2e');
+    await rechner.keyboard.press('Enter');
+    await expect(rechner.getByRole('button', { name: 'Konto von mueller@schule.test' })).toBeVisible();
+    await expect(rechner).toHaveURL((url) => url.pathname === '/');
+    expect(await rechner.evaluate(() => 'vonDerVorigen' in window)).toBe(false);
+});

@@ -33,8 +33,8 @@ func (s *Store) NaechsteMail(ctx context.Context) (*domain.Mail, error) {
 			SELECT id FROM mail_queue
 			WHERE status IN ('PENDING', 'FAILED', 'PROCESSING') AND (next_attempt_at IS NULL OR next_attempt_at <= NOW())
 			ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED)
-		RETURNING id, recipient, subject, body, text, retries, task_id`).
-		Scan(&m.ID, &m.An, &m.Betreff, &m.HTML, &m.Text, &m.Versuche, &m.TaskID)
+		RETURNING id, recipient, subject, body, text, retries, task_id, created_at`).
+		Scan(&m.ID, &m.An, &m.Betreff, &m.HTML, &m.Text, &m.Versuche, &m.TaskID, &m.Erstellt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -67,6 +67,32 @@ func (s *Store) MailGescheitert(ctx context.Context, id int, grund string, wiede
 		return fmt.Errorf("MailGescheitert: %w", err)
 	}
 	return nil
+}
+
+// MailsWiederFaellig: Was gescheitert ist, wartet seine Pause nicht ab.
+func (s *Store) MailsWiederFaellig(ctx context.Context) error {
+	if _, err := s.db.ExecContext(ctx, `UPDATE mail_queue SET next_attempt_at = NULL WHERE status = 'FAILED'`); err != nil {
+		return fmt.Errorf("MailsWiederFaellig: %w", err)
+	}
+	return nil
+}
+
+// Mailstau zählt, was seit einer halben Stunde oder länger wartet und zuletzt versucht wurde, nachdem
+// die letzte Mail hinausging: Dann liegt es am Versandkonto. Kommen andere Mails durch, klemmt es nur
+// bei einer Adresse, und es ist kein Stau. Mit zählt, was der Versand nach domain.MailFrist aufgegeben
+// hat; was er früher aufgibt, hat eine falsche Adresse.
+func (s *Store) Mailstau(ctx context.Context) (stau domain.Mailstau, err error) {
+	err = s.db.QueryRowContext(ctx, `
+		SELECT COUNT(*), MIN(created_at) FROM mail_queue
+		WHERE (status IN ('PENDING', 'FAILED', 'PROCESSING')
+		       OR (status = 'FAILED_PERMANENT' AND updated_at - created_at >= make_interval(secs => $1)))
+		  AND created_at < NOW() - INTERVAL '30 minutes'
+		  AND updated_at > COALESCE((SELECT MAX(updated_at) FROM mail_queue WHERE status = 'SENT'), '-infinity')`, domain.MailFrist.Seconds()).
+		Scan(&stau.Anzahl, &stau.Seit)
+	if err != nil {
+		return stau, fmt.Errorf("Mailstau: %w", err)
+	}
+	return stau, nil
 }
 
 // MailsAufraeumen leert verschickte Mails nach einem Tag (darin stehen Links und Angaben aus den

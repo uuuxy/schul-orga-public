@@ -3,7 +3,7 @@
  */
 import { alsFormular, apiClient } from './client'
 
-import type { Aehnliche, Antragsliste, Eingereicht, Sammelantwort, Stelle } from '../models/api.gen'
+import type { Aehnliche, Antragsliste, Eingereicht, Mailstau, Sammelantwort, Stelle } from '../models/api.gen'
 import type { AntragFuerBeteiligte, Category, CreateTaskPayload, Task, TaskApproval, TaskStatus } from '../models/task'
 
 /** Was die Antragsliste einschränkt und ordnet (Backend: domain.TaskFilter). */
@@ -67,6 +67,9 @@ export const taskService = {
 
     /** Stellen und Zweige mit Person und Vertretung (Einstellungen → Abteilungen). */
     stellen: (): Promise<Stelle[]> => apiClient.get('/stellen'),
+
+    /** Wie viele E-Mails liegen geblieben sind, weil gerade keine hinausgeht. */
+    mailstau: (): Promise<Mailstau> => apiClient.get('/mailversand'),
 
     checkDuplicates: (task: Partial<CreateTaskPayload>): Promise<Aehnliche> =>
         apiClient.post('/tasks/check-duplicates', task),

@@ -85,8 +85,7 @@ func initStore(cfg *config.Config) *store.Store {
 func setupRouter(h *api.Handler, cfg *config.Config) *chi.Mux {
 	// 4. Router
 	r := chi.NewRouter()
-	// Text geht gepackt hinaus. Ganz außen, damit die Live-Verbindung ihre Meldungen sofort loswird.
-	r.Use(middleware.Compress(5))
+	r.Use(packen)
 	r.Use(util.SlogRequestLogger(cfg.Security.TrustProxy))
 	r.Use(middleware.Recoverer)
 	r.Use(h.Auth.SecurityHeaders)

@@ -94,6 +94,11 @@
         };
     });
 
+    // Ändern andere etwas, während das Menü offen ist, wächst es: Auch dann bleibt es ganz im Bild.
+    $effect(() => {
+        if (offen && eintraege.length) platzieren();
+    });
+
     function tasten(e: KeyboardEvent) {
         if (e.key === "Tab") menue.hidePopover();
         const alle = knoepfe();

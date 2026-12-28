@@ -1,11 +1,12 @@
 <!-- Die Anmeldung mit dem Schulkonto (E-Mail-Adresse und Passwort des Postfachs). -->
 <script lang="ts">
     import { onMount, untrack } from "svelte";
-    import { goto } from "$app/navigation";
+    import { match } from "$app/paths";
     import { apiClient } from "#lib/api/client.ts";
     import { fehlertext } from "#lib/api/errors.ts";
     import FloatingLabelInput from "#lib/components/common/FloatingLabelInput.svelte";
     import Button from "#lib/components/ui/Button.svelte";
+    import Hinweis from "#lib/components/ui/Hinweis.svelte";
     import { istSchulleitung } from "#lib/constants/roles.ts";
     import { authState } from "#lib/state/authState.svelte.ts";
     import { eigenerPfad } from "#lib/utils/eigenerPfad.ts";
@@ -15,6 +16,7 @@
     let password = $state("");
     let username = $state("");
     let laeuft = $state(false);
+    let dauert = $state(false); // Nach falschen Passwörtern bremst der Mailserver alle, bis zu 15 Sekunden.
     let fehler = $state("");
     let namensfeld: FloatingLabelInput;
 
@@ -27,6 +29,7 @@
         const sonst = "Die Anmeldung hat nicht geklappt. Bitte versuchen Sie es noch einmal.";
         laeuft = true;
         fehler = "";
+        const uhr = setTimeout(() => (dauert = true), 3000);
         try {
             await apiClient.post("/auth/imap-login", { username, password });
             // Wer angemeldet ist, sagt nur /auth/check, wie nach dem Neuladen; danach führt der $effect weiter.
@@ -34,18 +37,21 @@
         } catch (e) {
             fehler = fehlertext(e, sonst);
         }
-        laeuft = false;
+        clearTimeout(uhr);
+        dauert = laeuft = false;
     }
 
-    /** Zurück zur Seite, die die Anmeldung verlangt hat, sonst zur Startseite der Rolle. Dorthin
-     *  geht es auch, wenn es die Seite nicht gibt: goto lehnt solche Adressen ab. */
-    function weiter(): void {
+    /** Zurück zur Seite, die die Anmeldung verlangt hat; gibt es sie nicht, zur Startseite der Rolle.
+     *  Das Programm lädt dabei neu: Am Rechner im Lehrerzimmer ist dann alles weg, was die Seiten für
+     *  die vorige Person geladen haben. */
+    async function weiter(): Promise<void> {
         const start = istSchulleitung(authState.user?.role) ? "/dashboard" : "/";
-        void goto(eigenerPfad(new URLSearchParams(location.search).get("redirect"), start)).catch(() => goto(start));
+        const ziel = eigenerPfad(new URLSearchParams(location.search).get("redirect"), start);
+        location.replace((await match(ziel)) ? ziel : start);
     }
 
     $effect(() => {
-        if (!authState.isLoading && authState.isAuthenticated) untrack(weiter);
+        if (!authState.isLoading && authState.isAuthenticated) void untrack(weiter);
     });
     onMount(() => namensfeld.focus());
 </script>
@@ -83,5 +89,9 @@
         </div>
 
         <Button type="submit" class="w-full" disabled={laeuft}>{laeuft ? "Wird geprüft …" : "Anmelden"}</Button>
+
+        {#if dauert}
+            <Hinweis icon="schedule" rolle="status">Der Mailserver der Schule lässt sich gerade Zeit. Bitte warten Sie, es kann bis zu 20 Sekunden dauern.</Hinweis>
+        {/if}
     </form>
 </main>

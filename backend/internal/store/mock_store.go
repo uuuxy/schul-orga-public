@@ -28,7 +28,6 @@ type MockStore struct {
 	ArchiveTaskFunc               func(ctx context.Context, id int) (bool, error)
 	ArchiveTasksFunc              func(ctx context.Context, ids []int) ([]int, error)
 	UnarchiveTaskFunc             func(ctx context.Context, id int) error
-	CreateAttachmentFunc          func(ctx context.Context, attachment domain.Attachment) (int, error)
 	PingFunc                      func() error
 	SaveSessionFunc               func(ctx context.Context, token, csrfToken, adresse string, ablauf time.Time) error
 	GetSessionFunc                func(ctx context.Context, token string) (domain.Sitzung, error)
@@ -54,6 +53,7 @@ type MockStore struct {
 	MeldungMock   // Attrappen für die offenen Meldungen, siehe mock_store_meldung.go
 	KollegiumMock // das Kollegium im Speicher, siehe mock_store_kollegium.go
 	KategorieMock // Attrappen für Kategorien und ihre Stellen, siehe mock_store_kategorie.go
+	AnhangMock    // Attrappen für hochgeladene Dateien, siehe mock_store_anhang.go
 }
 
 func (m *MockStore) CreateTaskWithAttachments(ctx context.Context, task domain.Task, attachmentIDs []int, beteiligte []domain.TaskApproval) (int, error) {
@@ -166,13 +166,6 @@ func (m *MockStore) UnarchiveTask(ctx context.Context, id int) error {
 		return m.UnarchiveTaskFunc(ctx, id)
 	}
 	return nil
-}
-
-func (m *MockStore) CreateAttachment(ctx context.Context, attachment domain.Attachment) (int, error) {
-	if m.CreateAttachmentFunc != nil {
-		return m.CreateAttachmentFunc(ctx, attachment)
-	}
-	return 1, nil
 }
 
 func (m *MockStore) Ping() error {

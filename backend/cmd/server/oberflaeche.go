@@ -3,12 +3,17 @@
 package main
 
 import (
+	"bytes"
+	"compress/gzip"
 	"io/fs"
 	"log/slog"
+	"mime"
 	"net/http"
 	"os"
+	"path"
 	"regexp"
 	"strings"
+	"time"
 
 	"schul-orga/backend/internal/api/auth"
 
@@ -48,28 +53,81 @@ func oberflaeche(ordner fs.FS) (http.HandlerFunc, error) {
 	}
 	regeln := auth.Inhaltsregeln(skripte...)
 
-	vorhanden := map[string]bool{}
-	err = fs.WalkDir(ordner, ".", func(pfad string, eintrag fs.DirEntry, err error) error {
-		vorhanden["/"+pfad] = err == nil && !eintrag.IsDir() && pfad != "index.html"
-		return err
-	})
-	dateien := http.FileServerFS(ordner)
+	dateien, err := vorbereiten(ordner)
+	if err != nil {
+		return nil, err
+	}
+	start := datei{typ: "text/html; charset=utf-8", inhalt: startseite, gepackt: klein(startseite)}
 
 	return func(w http.ResponseWriter, r *http.Request) {
+		eine, da := dateien[r.URL.Path]
 		switch {
-		case vorhanden[r.URL.Path]:
+		case da:
 			w.Header().Set("Cache-Control", haltbarkeit(r.URL.Path))
-			dateien.ServeHTTP(w, r)
+			eine.liefern(w, r)
 		case strings.HasPrefix(r.URL.Path, "/_app/"):
 			// Ein Fenster von vor dem Update fragt nach Programmdateien, die es nicht mehr gibt.
 			http.NotFound(w, r)
 		default:
 			w.Header().Set("Content-Security-Policy", regeln)
-			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.Header().Set("Cache-Control", "no-cache")
-			_, _ = w.Write(startseite)
+			start.liefern(w, r)
 		}
-	}, err
+	}, nil
+}
+
+// datei der Oberfläche, im Speicher: Alle zusammen sind keine zwei Megabyte.
+type datei struct {
+	typ     string
+	stand   time.Time
+	inhalt  []byte
+	gepackt []byte // nil, wo es nichts bringt: Schriften und Bilder sind schon klein
+}
+
+// vorbereiten liest jede Datei einmal, unter der Adresse, unter der es sie gibt.
+func vorbereiten(ordner fs.FS) (map[string]datei, error) {
+	dateien := map[string]datei{}
+	err := fs.WalkDir(ordner, ".", func(pfad string, eintrag fs.DirEntry, err error) error {
+		if err != nil || eintrag.IsDir() || pfad == "index.html" {
+			return err
+		}
+		inhalt, err := fs.ReadFile(ordner, pfad)
+		if err != nil {
+			return err
+		}
+		eine := datei{typ: mime.TypeByExtension(path.Ext(pfad)), inhalt: inhalt, gepackt: klein(inhalt)}
+		if eine.typ == "" {
+			eine.typ = http.DetectContentType(inhalt)
+		}
+		if info, err := eintrag.Info(); err == nil {
+			eine.stand = info.ModTime()
+		}
+		dateien["/"+pfad] = eine
+		return nil
+	})
+	return dateien, err
+}
+
+// klein packt, so gut es geht: Es geschieht nur einmal, beim Start.
+func klein(inhalt []byte) []byte {
+	p, _ := gzip.NewWriterLevel(nil, gzip.BestCompression)
+	if fertig := packeMit(p, inhalt); len(fertig) < len(inhalt)*9/10 {
+		return fertig
+	}
+	return nil
+}
+
+func (d datei) liefern(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", d.typ)
+	inhalt := d.inhalt
+	if d.gepackt != nil {
+		w.Header().Add("Vary", "Accept-Encoding")
+		if nimmtGepackt(r) {
+			w.Header().Set("Content-Encoding", "gzip")
+			inhalt = d.gepackt
+		}
+	}
+	http.ServeContent(w, r, "", d.stand, bytes.NewReader(inhalt))
 }
 
 // haltbarkeit: Unter /_app/immutable ändert sich mit dem Inhalt auch der Name, solche Dateien behält der

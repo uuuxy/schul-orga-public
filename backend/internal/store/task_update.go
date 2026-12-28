@@ -15,7 +15,7 @@ import (
 // UpdateTask ändert einen Antrag, über den noch nicht entschieden ist: Angaben, Termin und
 // Bestätigungen aus dem Formular. Wer ihn gestellt hat, die Antragsart und der Stand bleiben.
 // Die Anhänge sind danach genau anhaenge; die übrigen hängen ab, die Aufräumarbeit löscht sie
-// später (CleanupOrphanedAttachments). aenderung sagt, wer was geändert hat, und steht im
+// später (VerwaisteAnhaengeLoeschen). aenderung sagt, wer was geändert hat, und steht im
 // Verlauf, sofern sich etwas ändert (Text nicht leer). stellen: wer mit der Änderung dazukommt oder
 // wegfällt (stellenWechseln). Alles in einer Transaktion.
 // domain.ErrNotEditable, wenn er entschieden oder archiviert ist, domain.ErrInzwischenAnders, wenn das

@@ -24,7 +24,8 @@ if ! command -v sonar-scanner >/dev/null 2>&1; then
 fi
 
 echo "[1/3] Erzeuge Go-Coverage (backend/coverage.out)."
-(cd backend && go test ./... -coverprofile=coverage.out)
+# Über go-test.sh, damit die Store-Tests gegen Postgres mitzählen.
+./scripts/go-test.sh ./... -coverprofile=coverage.out
 
 echo "[2/3] Erzeuge Frontend-Coverage (frontend/coverage/lcov.info)."
 (cd frontend && npx vitest run --coverage >/dev/null)

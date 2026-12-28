@@ -38,9 +38,10 @@ Gemeinsame Bausteine, die es schon gibt (Auswahl):
   `node scripts/iconschrift_holen.mjs`), `Button`, `Menue`, `Suchfeld`, `M3FilterChip` (Mehrfachwahl),
   `FilterAuswahl` (ein Filter mit mehreren Werten), `SegmentedToggle` (eine Wahl aus wenigen),
   `M3Switch`, `Dialog` auf `ModalWrapper` (natives `<dialog>`), `Snackbar`.
-- **Zeigen:** `Liste` mit `ListenZeile`, `Zaehler`, `Leerzustand`, `Ladezustand` (lädt, gescheitert
-  mit „Erneut versuchen“). Eine Seite, die nicht laden konnte, sagt es, statt leer zu sein. Ist
-  etwas anders als erwartet, bevor jemand weitermacht, sagt es `Hinweis`.
+- **Zeigen:** `Liste` mit `ListenZeile`, `Zaehler`, `Aufklapper` (was nur manche lesen wollen),
+  `Leerzustand`, `Ladezustand` (lädt, gescheitert mit „Erneut versuchen“). Eine Seite, die nicht
+  laden konnte, sagt es, statt leer zu sein. Ist etwas anders als erwartet, bevor jemand
+  weitermacht, sagt es `Hinweis`.
 - **Antrag:** `task/Statusplakette`, `Terminmarke`, `Angaben` (was im Formular stand, gelesen in
   `utils/angaben.ts`), `AnhangListe`, `freigabe/FreigabeKarte`; das Detail der Schulleitung ist
   `InboxDetail` mit `AntragKopf` und `AntragAbschluss`. Ob noch zu entscheiden ist, sagt
@@ -117,6 +118,7 @@ grün war.
 | Schwachstellen Go | `govulncheck-gate.sh` | erreichbare Lücke in einem Modul oder der Go-Fassung |
 | Sicherheitsanalyse | `gosec-gate.sh` | Fund, der nicht in `gosec-bestand.txt` steht (dort nur zwei bewusste Ausnahmen mit Begründung) |
 | Schwachstellen Frontend | `npm-audit-gate.sh` | Lücke HIGH oder CRITICAL in einer Abhängigkeit, die im Browser landet |
+| Wächter | `waechter-test.sh` | `waechter.sh` (läuft auf dem Server alle fünf Minuten) handelt in einem der gespielten Fälle falsch |
 | End-to-End | `e2e.sh` | ein Ablauf in `frontend/e2e/` scheitert (Playwright gegen gebautes Frontend, Backend und eine Wegwerf-Datenbank) |
 
 Die Go-Fassung steht an zwei Stellen: `toolchain` in `backend/go.mod` (CI liest sie von dort),
@@ -127,7 +129,7 @@ Die Go-Fassung steht an zwei Stellen: `toolchain` in `backend/go.mod` (CI liest 
 Einmal je Arbeitsplatz `./scripts/install-hooks.sh`. Danach prüft Git selbst:
 
 - **pre-commit** (rund zehn Sekunden): gofmt, ESLint, svelte-check.
-- **pre-push** (wenige Minuten): `go vet`, Go-Tests (`scripts/go-test.sh`), Vitest und alle
+- **pre-push** (gut zwei Minuten, alles zugleich): `go vet`, Go-Tests (`scripts/go-test.sh`), Vitest und alle
   Gates, wie die CI. Store-Tests und End-to-End-Tests laufen gegen Wegwerf-Datenbanken, sobald
   ein lokales Postgres erreichbar ist; in der CI immer.
 

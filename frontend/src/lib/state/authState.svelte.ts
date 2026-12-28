@@ -19,6 +19,8 @@ const HOECHSTENS_MS = 30_000;
 export class AuthState {
     isAuthenticated = $state(false);
     isLoading = $state(true);
+    /** Der Server hat auf die Frage, wer angemeldet ist, nicht geantwortet. */
+    unerreichbar = $state(false);
     user = $state<User | null>(null);
     email = $state('');
     /** Leer, wer nicht zum Kollegium gehört (Einstellungen → Lehrkräfte), etwa das Sekretariat. */
@@ -31,9 +33,14 @@ export class AuthState {
         if (!browser) return false;
         this.isLoading = true;
         try {
-            this.#setze(await (await this.#anfrage('/api/auth/check')).json());
+            const antwort = await this.#anfrage('/api/auth/check');
+            if (!antwort.ok) throw new Error(`Status ${antwort.status}`);
+            this.#setze(await antwort.json());
+            this.unerreichbar = false;
         } catch {
-            this.#setze({ authenticated: false });
+            // Das heißt nicht „abgemeldet“: Statt der Anmeldung zeigt das Root-Layout „Erneut versuchen“.
+            this.unerreichbar = true;
+            this.isLoading = false;
         }
         return this.isAuthenticated;
     };

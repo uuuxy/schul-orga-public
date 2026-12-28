@@ -36,6 +36,7 @@ type TaskWriter interface {
 	UpdateTaskNotes(ctx context.Context, id int, vorher, notes string) error
 	KommentarSchreiben(ctx context.Context, taskID int, stelle, text, wer string) error
 	CreateAttachment(ctx context.Context, attachment domain.Attachment) (int, error)
+	WartendeAnhaenge(ctx context.Context, adresse string) (int, error)
 	ArchiveTask(ctx context.Context, id int) (bool, error)
 	ArchiveTasks(ctx context.Context, ids []int) ([]int, error)
 	UnarchiveTask(ctx context.Context, id int) error
@@ -85,6 +86,7 @@ type LegacyRepo interface {
 	DeleteDepartment(ctx context.Context, id string) error
 
 	Ping() error
+	Mailstau(ctx context.Context) (domain.Mailstau, error)
 	PopulateTaskDetails(ctx context.Context, tasks []domain.Task) error
 }
 
@@ -114,7 +116,7 @@ type KollegiumRepo interface {
 	LoescheEntfernte(ctx context.Context, monate int) (int64, error)
 	GetMeineFaecher(ctx context.Context, lehrkraft int) ([]domain.Subject, error)
 	SetzeMeineFaecher(ctx context.Context, lehrkraft int, faecher []string) error
-	FaecherImportieren(ctx context.Context, liste []domain.Fachzuordnung) error
+	FaecherImportieren(ctx context.Context, liste []domain.Fachzuordnung) (neu []string, err error)
 }
 
 // WunschmatrixRepo verwaltet die Unterrichtswuensche

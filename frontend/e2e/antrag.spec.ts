@@ -26,8 +26,13 @@ test('Lehrkraft stellt einen Antrag, der Eingang zeigt ihn sofort, die Schulleit
     await expect(snackbar(schulleitung)).toContainText(`„${titel}“ genehmigt`);
 
     await lehrkraft.goto('/meine-antraege');
-    await expect(lehrkraft.getByText(titel)).toBeVisible();
-    await expect(lehrkraft.getByText('Genehmigt').first()).toBeVisible();
+    // Ist entschieden, steht nur noch die Entscheidung da. Wie es dazu kam, steht hinter „Verlauf“.
+    const karte = lehrkraft.getByRole('listitem').filter({ hasText: titel });
+    await expect(karte.getByText('Genehmigt', { exact: true })).toBeVisible();
+    await expect(karte).toContainText('Schulleitung – genehmigt');
+    await expect(karte.getByText('Eingereicht')).toBeHidden();
+    await karte.getByText('Verlauf').click();
+    await expect(karte.getByText('Eingereicht')).toBeVisible();
 });
 
 test('Das Klassenfeld sagt am Feld, was fehlt: die Klasse, den Zweig', async ({ browser }) => {

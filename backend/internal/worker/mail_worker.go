@@ -12,6 +12,7 @@ import (
 )
 
 type speicher interface {
+	MailsWiederFaellig(ctx context.Context) error
 	NaechsteMail(ctx context.Context) (*domain.Mail, error)
 	MailVerschickt(ctx context.Context, id int) error
 	MailGescheitert(ctx context.Context, id int, grund string, wieder *time.Time) error
@@ -32,8 +33,13 @@ func NewMailWorker(s speicher, v versand) *MailWorker {
 	return &MailWorker{speicher: s, versand: v}
 }
 
-// Start verschickt alle dreißig Sekunden, was ansteht, und räumt einmal am Tag auf, bis ctx endet.
+// Start verschickt alle dreißig Sekunden, was ansteht, und räumt einmal am Tag auf, bis ctx endet. Nach
+// einem Neustart ist auch dran, was sonst noch Stunden wartete: Oft hat gerade jemand das
+// Versandkonto in Ordnung gebracht.
 func (w *MailWorker) Start(ctx context.Context) {
+	if err := w.speicher.MailsWiederFaellig(ctx); err != nil {
+		slog.Error("[MAIL] Gescheiterte warten auf ihren nächsten Versuch", "error", err)
+	}
 	takt, taeglich := time.NewTicker(30*time.Second), time.NewTicker(24*time.Hour)
 	defer takt.Stop()
 	defer taeglich.Stop()
@@ -75,7 +81,7 @@ func (w *MailWorker) verschicken(ctx context.Context, m domain.Mail) {
 		}
 		return
 	}
-	wieder := naechsterVersuch(m.Versuche, err, time.Now())
+	wieder := naechsterVersuch(m, err, time.Now())
 	if wieder == nil {
 		slog.Error("[MAIL] Endgültig nicht verschickt", "id", m.ID, "an", m.An, "betreff", m.Betreff, "error", err)
 	} else {
@@ -87,12 +93,12 @@ func (w *MailWorker) verschicken(ctx context.Context, m domain.Mail) {
 }
 
 // naechsterVersuch: nach einer Minute, dann immer doppelt so lange, höchstens sechs Stunden. Nach
-// zwölf Versuchen, gut einem Tag, ist Schluss; bei einer Adresse, die es nicht gibt, sofort.
-func naechsterVersuch(gescheitert int, err error, jetzt time.Time) *time.Time {
-	if errors.Is(err, mail.ErrAdresse) || gescheitert >= 11 {
+// domain.MailFrist ist Schluss, bei einer Adresse, die es nicht gibt, sofort.
+func naechsterVersuch(m domain.Mail, err error, jetzt time.Time) *time.Time {
+	if errors.Is(err, mail.ErrAdresse) || jetzt.Sub(m.Erstellt) >= domain.MailFrist {
 		return nil
 	}
-	wieder := jetzt.Add(min(time.Minute<<gescheitert, 6*time.Hour))
+	wieder := jetzt.Add(min(time.Minute<<min(m.Versuche, 9), 6*time.Hour))
 	return &wieder
 }
 

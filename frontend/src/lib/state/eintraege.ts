@@ -72,7 +72,7 @@ export function eintraege<E extends Eintrag>(alle: () => E[], aendern: (schritt:
             aendern((liste) => eingefuegt(ohne(liste, vorlaeufig.id), gespeichert));
             return true;
         } catch (e) {
-            aendern((liste) => ersetzt.reduce(eingefuegt, ohne(liste, vorlaeufig.id)));
+            aendern((liste) => ersetzt.reduce((l, alt) => eingefuegt(l, alt), ohne(liste, vorlaeufig.id)));
             toastState.addToast(fehlertext(e, misslungen), "error");
             return false;
         }
@@ -88,7 +88,7 @@ export function eintraege<E extends Eintrag>(alle: () => E[], aendern: (schritt:
             await loeschen(nummer);
         } catch (e) {
             if (ApiError.isApiError(e) && e.status === 404) return; // schon entfernt, etwa in einem anderen Fenster
-            aendern((liste) => entfernt.reduce(eingefuegt, liste));
+            aendern((liste) => entfernt.reduce((l, alt) => eingefuegt(l, alt), liste));
             toastState.addToast(fehlertext(e, misslungen), "error");
         }
     }

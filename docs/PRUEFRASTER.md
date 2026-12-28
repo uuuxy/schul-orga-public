@@ -83,5 +83,5 @@ Klasse schließt.
 ## Durchgänge
 
 Offene Funde stehen in `docs/OFFEN.md`, damit es nur einen Ort für Offenes gibt.
-Der erste Durchgang vom 16. August 2026 ist abgearbeitet, seine Funde stehen in
-`docs/ERLEDIGT.md`.
+Die Durchgänge vom 16. August und vom 28. Dezember 2026 sind abgearbeitet, ihre
+Funde stehen in `docs/ERLEDIGT.md`.

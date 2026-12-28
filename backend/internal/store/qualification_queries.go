@@ -35,16 +35,20 @@ func (s *Store) SetzeMeineFaecher(ctx context.Context, lehrkraft int, faecher []
 }
 
 // FaecherImportieren ersetzt die Fächer aller Lehrkräfte, die in der Liste stehen. Die Liste nennt
-// Kürzel: Eines, das noch niemand trägt, bekommt eine Zeile ohne Adresse (schreibeLehrkraft).
-func (s *Store) FaecherImportieren(ctx context.Context, liste []domain.Fachzuordnung) error {
+// Kürzel: Eines, das noch niemand trägt, bekommt eine Zeile ohne Adresse (schreibeLehrkraft). neu nennt
+// diese Kürzel, es kann auch ein Tippfehler sein.
+func (s *Store) FaecherImportieren(ctx context.Context, liste []domain.Fachzuordnung) (neu []string, err error) {
 	kuerzel, faecher := make([]string, len(liste)), make([]string, len(liste))
 	for i, z := range liste {
 		kuerzel[i], faecher[i] = z.Kuerzel, z.FachID
 	}
-	err := s.inTransaktion(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `
-			INSERT INTO users (kuerzel) SELECT DISTINCT neu.k FROM UNNEST($1::text[]) AS neu(k)
-			WHERE NOT EXISTS (SELECT 1 FROM users u WHERE u.kuerzel = neu.k AND u.deleted_at IS NULL)`, pq.Array(kuerzel)); err != nil {
+	err = s.inTransaktion(ctx, func(tx *sql.Tx) error {
+		if err := tx.QueryRowContext(ctx, `
+			WITH dazu AS (
+				INSERT INTO users (kuerzel) SELECT DISTINCT neu.k FROM UNNEST($1::text[]) AS neu(k)
+				WHERE NOT EXISTS (SELECT 1 FROM users u WHERE u.kuerzel = neu.k AND u.deleted_at IS NULL)
+				RETURNING kuerzel)
+			SELECT COALESCE(array_agg(kuerzel ORDER BY kuerzel), '{}') FROM dazu`, pq.Array(kuerzel)).Scan(pq.Array(&neu)); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `
@@ -60,7 +64,7 @@ func (s *Store) FaecherImportieren(ctx context.Context, liste []domain.Fachzuord
 		return err
 	})
 	if err != nil {
-		return fmt.Errorf("FaecherImportieren: %w", err)
+		return nil, fmt.Errorf("FaecherImportieren: %w", err)
 	}
-	return nil
+	return neu, nil
 }

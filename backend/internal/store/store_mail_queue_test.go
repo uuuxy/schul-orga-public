@@ -55,10 +55,14 @@ func TestMailqueue(t *testing.T) {
 	spaeter, frueher := time.Now().Add(time.Hour), time.Now().Add(-time.Second)
 	muss(s.MailGescheitert(ctx, zwei.ID, "aus", &spaeter))
 	naechste("")
+	muss(s.MailsWiederFaellig(ctx)) // nach einem Neustart sofort
+	naechste("zwei")
 	muss(s.MailGescheitert(ctx, zwei.ID, "aus", &frueher))
-	if m := naechste("zwei"); m.Versuche != 2 {
-		t.Errorf("Versuche: %d", m.Versuche)
+	if m := naechste("zwei"); m.Versuche != 2 || time.Since(m.Erstellt) > time.Minute || m.Erstellt.IsZero() {
+		t.Errorf("%d Versuche, erstellt %s", m.Versuche, m.Erstellt)
 	}
+	muss(s.MailsWiederFaellig(ctx)) // was gerade verschickt wird, bleibt reserviert
+	naechste("")
 	muss(s.MailGescheitert(ctx, zwei.ID, "Adresse unbekannt", nil))
 	naechste("")
 
@@ -81,4 +85,48 @@ func TestMailqueue(t *testing.T) {
 	stand("zwei:<p>x</p>")
 	sql(`UPDATE mail_queue SET updated_at = NOW() - INTERVAL '91 days'`)
 	stand("")
+}
+
+// Gestaut ist der Versand, wenn seit einer halben Stunde nichts mehr hinausgeht, auch mitten in einer
+// Aussendung. Klemmt es nur bei einer Adresse, kommen die anderen Mails durch.
+func TestMailstau(t *testing.T) {
+	s, ctx := NewTestStore(t), context.Background()
+	const offen, weg, aufgegeben = "FAILED", "SENT", "FAILED_PERMANENT"
+	type mail struct {
+		status            string
+		versuche          int
+		erstellt, zuletzt int // vor so vielen Minuten
+	}
+	for _, f := range []struct {
+		name     string
+		mails    []mail
+		erwartet int
+	}{
+		{"nichts zu tun", nil, 0},
+		{"alles verschickt", []mail{{weg, 0, 60, 60}}, 0},
+		{"eben erst gescheitert", []mail{{weg, 0, 60, 60}, {offen, 3, 20, 5}}, 0},
+		{"nichts geht mehr", []mail{{weg, 0, 90, 90}, {offen, 5, 60, 5}, {"PENDING", 0, 40, 40}, {offen, 1, 10, 9}}, 2},
+		{"noch nie ging etwas", []mail{{offen, 5, 60, 5}}, 1},
+		{"mitten in einer Aussendung ist Schluss", []mail{{weg, 0, 60, 59}, {offen, 5, 60, 5}, {offen, 5, 60, 4}}, 2},
+		{"nur eine Adresse klemmt", []mail{{offen, 5, 60, 10}, {weg, 0, 5, 4}}, 0},
+		{"die Adresse gibt es nicht", []mail{{weg, 0, 90, 90}, {aufgegeben, 1, 60, 60}}, 0},
+		{"nach vier Tagen aufgegeben", []mail{{weg, 0, 9000, 9000}, {aufgegeben, 24, 8000, 2000}}, 1},
+		{"aufgegeben, danach ging es wieder", []mail{{aufgegeben, 24, 8000, 2000}, {weg, 0, 100, 100}}, 0},
+	} {
+		if _, err := s.db.ExecContext(ctx, `DELETE FROM mail_queue`); err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range f.mails {
+			if _, err := s.db.ExecContext(ctx, `
+				INSERT INTO mail_queue (recipient, subject, body, text, status, retries, created_at, updated_at)
+				VALUES ('a@schule.test', 'x', 'x', 'x', $1, $2, NOW() - make_interval(mins => $3), NOW() - make_interval(mins => $4))`,
+				m.status, m.versuche, m.erstellt, m.zuletzt); err != nil {
+				t.Fatal(err)
+			}
+		}
+		stau, err := s.Mailstau(ctx)
+		if err != nil || stau.Anzahl != f.erwartet || (stau.Seit != nil) != (f.erwartet > 0) {
+			t.Errorf("%s: %+v, %v, erwartet %d", f.name, stau, err, f.erwartet)
+		}
+	}
 }

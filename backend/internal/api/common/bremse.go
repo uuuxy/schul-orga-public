@@ -27,7 +27,21 @@ var (
 
 // ZuViele zählt mit, wer was tut. Ist die Grenze überschritten, antwortet es selbst und liefert true.
 func ZuViele(w http.ResponseWriter, was, wer string, grenze config.RateLimitConfig) bool {
-	warten := zaehle(was+" "+wer, grenze, time.Now())
+	return bremsen(w, was, zaehle(was+" "+wer, grenze, 1, time.Now()))
+}
+
+// SchonZuViele fragt nur nach, ohne mitzuzählen: für das, was erst hinterher zählt, und nur, wenn es
+// scheitert (Mitzaehlen). Ist die Grenze erreicht, antwortet es selbst und liefert true.
+func SchonZuViele(w http.ResponseWriter, was, wer string, grenze config.RateLimitConfig) bool {
+	return bremsen(w, was, zaehle(was+" "+wer, grenze, 0, time.Now()))
+}
+
+// Mitzaehlen zählt nur, siehe SchonZuViele.
+func Mitzaehlen(was, wer string, grenze config.RateLimitConfig) {
+	zaehle(was+" "+wer, grenze, 1, time.Now())
+}
+
+func bremsen(w http.ResponseWriter, was string, warten time.Duration) bool {
 	if warten <= 0 {
 		return false
 	}
@@ -38,8 +52,8 @@ func ZuViele(w http.ResponseWriter, was, wer string, grenze config.RateLimitConf
 	return true
 }
 
-// zaehle liefert, wie lange noch zu warten ist, sonst null.
-func zaehle(schluessel string, grenze config.RateLimitConfig, jetzt time.Time) time.Duration {
+// zaehle zählt dazu und liefert, wie lange noch zu warten ist, sonst null.
+func zaehle(schluessel string, grenze config.RateLimitConfig, dazu int, jetzt time.Time) time.Duration {
 	bremse.Lock()
 	defer bremse.Unlock()
 	if jetzt.Sub(aufgeraeumt) > time.Hour {
@@ -54,9 +68,11 @@ func zaehle(schluessel string, grenze config.RateLimitConfig, jetzt time.Time) t
 	if !jetzt.Before(f.endet) {
 		f = fenster{endet: jetzt.Add(grenze.Window)}
 	}
-	f.anzahl++
-	gezaehlt[schluessel] = f
-	if f.anzahl <= grenze.MaxRequests {
+	f.anzahl += dazu
+	if f.anzahl > 0 {
+		gezaehlt[schluessel] = f
+	}
+	if f.anzahl+1-dazu <= grenze.MaxRequests { // wer nur nachfragt, will einmal mehr
 		return 0
 	}
 	return f.endet.Sub(jetzt)

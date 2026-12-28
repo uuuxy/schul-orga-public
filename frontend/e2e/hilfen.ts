@@ -33,8 +33,10 @@ async function kontext(browser: Browser, optionen: Parameters<Browser['newContex
     return neu;
 }
 
+const RECHNER = { width: 1400, height: 900 };
+
 /** Eine Person mit eigenem Browser-Kontext, also mit eigenen Cookies wie auf einem eigenen Gerät. */
-export async function person(browser: Browser, name: string, viewport = { width: 1400, height: 900 }): Promise<Page> {
+export async function person(browser: Browser, name: string, viewport = RECHNER): Promise<Page> {
     const page = await (await kontext(browser, { viewport, locale: 'de-DE', timezoneId: 'Europe/Berlin' })).newPage();
     await anmelden(page, name);
     return page;
@@ -88,26 +90,41 @@ export async function stelleBeteiligen(schulleitung: Page, antragId: number, ste
 }
 
 /**
- * Alle Mails an empfaenger zu einem Antrag, die neueste zuerst: aus der Mail-Warteschlange der
- * Wegwerf-Datenbank (scripts/e2e.sh setzt E2E_DB_URL).
+ * Führt SQL in der Wegwerf-Datenbank aus (scripts/e2e.sh setzt E2E_DB_URL). Die Werte setzt psql ein:
+ * :'name' für Text, :name für Zahlen.
  */
-export function mailsAn(antragId: number, empfaenger: string): string {
-    const sql = `SELECT body FROM mail_queue WHERE task_id = ${Number(antragId)} AND recipient = '${empfaenger.replace(/'/g, "''")}' ORDER BY id DESC`;
-    return execFileSync('psql', [process.env.E2E_DB_URL ?? '', '-At', '-c', sql], { encoding: 'utf8' });
+function datenbank(sql: string, werte: Record<string, string | number>): string {
+    const variablen = Object.entries(werte).flatMap(([name, wert]) => ['-v', `${name}=${wert}`]);
+    return execFileSync('psql', [process.env.E2E_DB_URL ?? '', '-qAt', '-v', 'ON_ERROR_STOP=1', ...variablen], { input: sql, encoding: 'utf8' });
+}
+
+/** Alle Mails an empfaenger zu einem Antrag aus der Mail-Warteschlange, die neueste zuerst. */
+export function mailsAn(antrag: number, empfaenger: string): string {
+    return datenbank("SELECT body FROM mail_queue WHERE task_id = :antrag AND recipient = :'empfaenger' ORDER BY id DESC", { antrag, empfaenger });
 }
 
 /** Viele genehmigte Anträge auf einmal, `titel 1` bis `titel n`, ohne Mails und ohne Verlauf. */
 export function vieleAntraege(titel: string, anzahl: number): void {
-    const sql = `INSERT INTO tasks (title, requestor_email, category, class, status, due_date)
-        SELECT '${titel.replace(/'/g, "''")} ' || n, 'mueller@schule.test', 'Sonstiges', '7G', 'Approved', CURRENT_DATE + 900 + n
-        FROM generate_series(1, ${Number(anzahl)}) n`;
-    execFileSync('psql', [process.env.E2E_DB_URL ?? '', '-qAt', '-c', sql]);
+    datenbank(`INSERT INTO tasks (title, requestor_email, category, class, status, due_date)
+        SELECT :'titel' || ' ' || n, 'mueller@schule.test', 'Sonstiges', '7G', 'Approved', CURRENT_DATE + 900 + n
+        FROM generate_series(1, :anzahl) n`, { titel, anzahl });
 }
 
 /** Der Mailserver kennt die Adresse nicht: So steht die Mail danach in der Warteschlange (worker/mail_worker.go). */
-export function mailserverLehntAb(antragId: number, empfaenger: string): void {
-    const sql = `UPDATE mail_queue SET status = 'FAILED_PERMANENT' WHERE task_id = ${Number(antragId)} AND recipient = '${empfaenger.replace(/'/g, "''")}'`;
-    execFileSync('psql', [process.env.E2E_DB_URL ?? '', '-qAt', '-c', sql]);
+export function mailserverLehntAb(antrag: number, empfaenger: string): void {
+    datenbank("UPDATE mail_queue SET status = 'FAILED_PERMANENT' WHERE task_id = :antrag AND recipient = :'empfaenger'", { antrag, empfaenger });
+}
+
+/** Das Versandkonto geht nicht: So viele Mails mit diesem Betreff liegen seit zwei Stunden, der letzte Versuch war eben. */
+export function mailsBleibenLiegen(betreff: string, anzahl: number): void {
+    datenbank(`INSERT INTO mail_queue (recipient, subject, body, text, status, retries, created_at, updated_at, next_attempt_at)
+        SELECT 'mueller@schule.test', :'betreff', 'x', 'x', 'FAILED', 5, NOW() - INTERVAL '2 hours', NOW() + INTERVAL '1 hour', NOW() + INTERVAL '1 day'
+        FROM generate_series(1, :anzahl)`, { betreff, anzahl });
+}
+
+/** Jetzt gehen sie hinaus. */
+export function mailsGehenHinaus(betreff: string): void {
+    datenbank("UPDATE mail_queue SET status = 'SENT', updated_at = NOW() WHERE subject = :'betreff'", { betreff });
 }
 
 /**
@@ -129,8 +146,7 @@ export async function linkAusMail(antragId: number, empfaenger: string, art: 'ap
 
 /** Betreff und Text der Planungsmails (Einladung, Erinnerung) an eine Adresse; sie hängen an keinem Antrag. */
 export function planungsmailsAn(empfaenger: string): string {
-    const sql = `SELECT subject, body FROM mail_queue WHERE task_id IS NULL AND recipient = '${empfaenger.replace(/'/g, "''")}' ORDER BY id DESC`;
-    return execFileSync('psql', [process.env.E2E_DB_URL ?? '', '-At', '-c', sql], { encoding: 'utf8' });
+    return datenbank("SELECT subject, body FROM mail_queue WHERE task_id IS NULL AND recipient = :'empfaenger' ORDER BY id DESC", { empfaenger });
 }
 
 /** Die Stelle öffnet den Link aus ihrer Mail, ohne Anmeldung. */

@@ -25,17 +25,31 @@ func TestZuViele(t *testing.T) {
 	}
 }
 
+// Nachfragen zählt nicht mit. Gebremst wird, wer so oft gescheitert ist, wie er darf.
+func TestNurWasScheitertZaehlt(t *testing.T) {
+	grenze := config.RateLimitConfig{MaxRequests: 2, Window: time.Hour}
+	for gescheitert, erwartet := range []bool{false, false, true} {
+		for range 3 {
+			w := httptest.NewRecorder()
+			if got := SchonZuViele(w, "scheitern", "anna", grenze); got != erwartet || (w.Code == 429) != erwartet {
+				t.Fatalf("nach %d Fehlern: gebremst %v (%d), erwartet %v", gescheitert, got, w.Code, erwartet)
+			}
+		}
+		Mitzaehlen("scheitern", "anna", grenze)
+	}
+}
+
 func TestNachDemZeitraumBeginntDieZaehlungNeu(t *testing.T) {
 	grenze := config.RateLimitConfig{MaxRequests: 1, Window: time.Minute}
 	beginn := time.Now()
-	zaehle("neu", grenze, beginn)
-	if warten := zaehle("neu", grenze, beginn.Add(20*time.Second)); warten != 40*time.Second {
+	zaehle("neu", grenze, 1, beginn)
+	if warten := zaehle("neu", grenze, 1, beginn.Add(20*time.Second)); warten != 40*time.Second {
 		t.Errorf("noch zu warten: %v, erwartet 40s", warten)
 	}
-	if warten := zaehle("neu", grenze, beginn.Add(time.Minute)); warten != 0 {
+	if warten := zaehle("neu", grenze, 1, beginn.Add(time.Minute)); warten != 0 {
 		t.Errorf("nach einer Minute noch gebremst: %v", warten)
 	}
-	zaehle("andere", grenze, beginn.Add(3*time.Hour))
+	zaehle("andere", grenze, 1, beginn.Add(3*time.Hour))
 	if _, da := gezaehlt["neu"]; da {
 		t.Error("Abgelaufenes bleibt im Speicher")
 	}

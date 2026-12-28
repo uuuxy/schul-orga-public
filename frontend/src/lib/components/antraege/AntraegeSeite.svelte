@@ -13,6 +13,7 @@
     import Reiter from "#lib/components/shell/Reiter.svelte";
     import InboxView from "#lib/components/inbox/InboxView.svelte";
     import AlleView from "./AlleView.svelte";
+    import Mailhinweis from "./Mailhinweis.svelte";
     import { inboxState } from "#lib/state/inboxState.svelte.ts";
     import { antragsliste } from "#lib/state/antragsliste.svelte.ts";
 
@@ -46,6 +47,7 @@
     <PageHeader title="Anträge" subtitle={untertitel}>
         <Reiter {eintraege} label="Ansicht der Anträge" />
     </PageHeader>
+    <Mailhinweis />
 </div>
 
 {#if reiter === "alle"}

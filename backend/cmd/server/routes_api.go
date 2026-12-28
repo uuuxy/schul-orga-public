@@ -82,6 +82,7 @@ func registerSchulleitungRoutes(r chi.Router, h *api.Handler) {
 		r.Use(h.Auth.NurSchulleitung)
 
 		r.Get("/stellen", h.Approvals.Stellen)
+		r.Get("/mailversand", h.HandleGetMailversand)
 		r.Get("/tasks", h.Tasks.GetTasks)
 		r.Get("/termine", h.Tasks.GetTermine)
 		r.Post("/tasks/status", h.Tasks.MehrereEntscheiden)
